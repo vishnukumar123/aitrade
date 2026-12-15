@@ -2150,14 +2150,14 @@
           },
           {
             title: "2. Session VWAP & Price Structure",
-            detail: `Close ${pair.currency}${fmt(curr.close, pair.decimals)} • VWAP ${pair.currency}${fmt(cVwap, pair.decimals)}`,
+            detail: `Close $${fmt(curr.close, pair.decimals)} • VWAP $${fmt(cVwap, pair.decimals)}`,
             pass: r2
           },
           {
             title: "3. Support & Resistance (S/R) Room",
             detail: srRoomClear
-              ? `${isLong ? `Resistance ${pair.currency}${fmt(resistance, pair.decimals)} (+${resDistPct}%)` : `Support ${pair.currency}${fmt(support, pair.decimals)} (-${supDistPct}%)`} — Clear Room`
-              : `Blocked: Price ${isLong ? `Resistance (${pair.currency}${fmt(resistance, pair.decimals)})` : `Support (${pair.currency}${fmt(support, pair.decimals)})`} ke bilkul paas hai`,
+              ? `${isLong ? `Resistance $${fmt(resistance, pair.decimals)} (+${resDistPct}%)` : `Support $${fmt(support, pair.decimals)} (-${supDistPct}%)`} — Clear Room`
+              : `Blocked: Price ${isLong ? `Resistance ($${fmt(resistance, pair.decimals)})` : `Support ($${fmt(support, pair.decimals)})`} ke bilkul paas hai`,
             pass: r3
           },
           {
@@ -2168,14 +2168,12 @@
             pass: r4
           },
           {
-            title: isIndiaAsset ? "5. Mutual Fund & FII Inflow + Delivery" : "5. Liquidity Sweep & Structure Momentum",
-            detail: isIndiaAsset
-              ? `FII +₹${pair.fiiFlowCr} Cr • MF +₹${pair.mfFlowCr} Cr • Delivery ${pair.deliveryPct}%`
-              : (r5 ? `${direction} Structure & Momentum Active` : "Awaiting Structure Momentum"),
-            pass: isIndiaAsset ? true : r5
+            title: "5. Liquidity Sweep & Structure Momentum",
+            detail: r5 ? `${direction} Structure & Momentum Active` : "Awaiting Structure Momentum",
+            pass: r5
           },
           {
-            title: isIndiaAsset ? "6. NSE / BSE Volume & Bulk Absorption" : "6. Volume Participation Check",
+            title: "6. Volume Participation Check",
             detail: `Volume Impulse: ${maxVolRatio.toFixed(2)}x Avg Volume`,
             pass: r6
           },
@@ -2201,8 +2199,7 @@
         const istMin = nowIstDate.getMinutes();
         const isWeekend = (istDay === 0 || istDay === 6);
         const dayLabel = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][istDay] || "";
-        const isIndiaAsset = false;
-
+        
         // India NSE/BSE Market Hours: 9:15 AM - 3:30 PM IST (Mon-Fri)
         const totalMins = istHour * 60 + istMin;
         const inIndiaMarket = (totalMins >= 9 * 60 + 15) && (totalMins <= 15 * 60 + 30);
@@ -2290,7 +2287,7 @@
           newsWindowActive,
           bigMoveReason,
           segment: pair.segment || "CRYPTO",
-          currency: pair.currency || "$",
+          currency: "$",
           exchange: pair.exchange || "",
           fiiFlowCr: pair.fiiFlowCr || 0,
           mfFlowCr: pair.mfFlowCr || 0,
@@ -2676,16 +2673,12 @@
               badgeHtml = an.isLong
                 ? `<span class="badge b-green-solid mono">▲ BUY • ${an.winProb}%</span>`
                 : `<span class="badge b-red-solid mono">▼ SELL • ${an.winProb}%</span>`;
-            } else if (pair.segment === "INDIA") {
-              badgeHtml = `<span class="badge b-sky mono">🏦 MF+FII • ${an.winProb}%</span>`;
             } else {
               badgeHtml = `<span class="badge b-amber mono">⏳ WAIT • ${an.winProb}%</span>`;
             }
           }
 
-          const subTag = pair.segment === "INDIA"
-            ? `<span class="mono" style="font-size:9.5px; color:#6ee7b7;">FII +₹${pair.fiiFlowCr}Cr</span>`
-            : `<span class="mono" style="font-size:10px; color:var(--dim);">${an ? an.score + "/7" : ""}</span>`;
+          const subTag = `<span class="mono" style="font-size:10px; color:var(--dim);">${an ? an.score + "/7" : ""}</span>`;
 
           return `
             <button class="coin-card ${isSel ? "active" : ""}" onclick="selectPair('${pair.id}')">
@@ -2710,7 +2703,7 @@
         const an = state.analyses[pair.id] || evaluatePair(pair, md);
         state.analyses[pair.id] = an;
 
-        const cSym = pair.currency || "$";
+        const cSym = "$";
         const hName = document.getElementById("heroPairName");
         const hPrice = document.getElementById("heroPrice");
         if (hName) hName.textContent = pair.label;
@@ -2868,7 +2861,6 @@
         const pnl = Number(tr.pnlPct || 0);
         const usd = (state.capital * pnl) / 100;
         const pnlCls = pnl >= 0 ? "t-green" : "t-red";
-        const cs = currSym(tr);
         const srcTag = (tr.source || "SYSTEM") === "SYSTEM"
           ? `<span class="badge b-amber mono" style="padding:2px 5px; font-size:9px;">SYS</span>`
           : `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">MANUAL</span>`;
@@ -2913,7 +2905,6 @@
         const pnl = Number(tr.pnlPct || 0);
         const usd = (state.capital * pnl) / 100;
         const pnlCls = pnl >= 0 ? "t-green" : "t-red";
-        const cs = currSym(tr);
 
         let boxCls = "hit-card tp1-win";
         let statusBadge = `<span class="badge b-green mono">🎯 TARGET 1 HIT</span>`;
@@ -3153,7 +3144,6 @@
           advice.textContent = "Entry Zone mein SELL / SHORT lagayein. TP1 hit hone par 50% book karke SL ko Entry par shift karein aur TP2 tak hold karein.";
         }
 
-        const cs = currSym(tr);
         document.getElementById("smEntry").textContent = `$${fmt(tr.entryLow || tr.entry, tr.decimals)} - $${fmt(tr.entryHigh || tr.entry, tr.decimals)}`;
         document.getElementById("smSl").textContent = `$${fmt(tr.stopLoss, tr.decimals)} (-${tr.slPct}%)`;
         document.getElementById("smTp1").textContent = `$${fmt(tr.target1, tr.decimals)} (+${tr.tp1Pct}%)`;
@@ -3180,7 +3170,6 @@
         const usdEl = document.getElementById("omPnlUsd");
         const noteEl = document.getElementById("omActionNote");
 
-        const cs = currSym(tr);
         document.getElementById("omEntry").textContent = `$${fmt(tr.entry, tr.decimals)}`;
         hitVal.textContent = `$${fmt(tr.hitPrice || tr.entry, tr.decimals)}`;
 
@@ -3819,4 +3808,5 @@
     })();
   </script>
 </body>
+<!-- GitHub Pages Ready -->
 </html>
