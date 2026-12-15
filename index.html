@@ -1486,7 +1486,7 @@
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object") {
-              state.aiPolicy = { ...state.aiPolicy, ...parsed };
+              state.aiPolicy = { ...state.aiPolicy, ...parsed, blockedSessions: [] };
             }
           }
           const sRaw = localStorage.getItem(SHADOW_VAULT_KEY);
@@ -1516,7 +1516,7 @@
         const sess = tr.sessionName || "";
         const dir = tr.direction || "";
 
-        if (cand.blockedSessions.includes(sess)) return false;
+        // Session is NEVER blocked as a whole; only loss-making conditions/DNA are blocked
         if (cand.blockedDirections.includes(dir)) return false;
         if (vol < (1.05 + cand.bonusVolRatio)) return false;
         if (srAtr < (0.40 + cand.bonusSrAtr)) return false;
@@ -1822,21 +1822,13 @@
           c2
         ]);
 
+        // Instead of blocking an entire session, record which session had weak P&L so Loss-DNA blocks the bad situation inside that session
         const weakSessions = Object.keys(sessStats).filter(s => {
           const arr = sessStats[s];
           return arr.length >= 3 && (arr.reduce((a, b) => a + b, 0) / arr.length) < -0.25;
         });
         if (weakSessions.length > 0) {
-          const c3 = clampAiPolicy({
-            ...state.aiPolicy,
-            blockedSessions: Array.from(new Set([...state.aiPolicy.blockedSessions, ...weakSessions]))
-          });
-          candidates.push([
-            `Blocked Weak Session (${weakSessions.join(", ")})`,
-            `Paused Session: ${weakSessions.join(", ")}`,
-            `Is session mein net P&L negative ja raha tha`,
-            c3
-          ]);
+          flags.push(`${weakSessions.join(", ")} mein loss-prone situations par extra strict Loss-DNA & Sniper filter active hai (Session open hai).`);
         }
 
         const weakDirs = Object.keys(dirStats).filter(d => {
@@ -2232,6 +2224,9 @@
         }
 
         onMarketTick();
+        if (connected) {
+          runAutoCatchup("Live Sync");
+        }
       }
 
       function startWebSocket() {
@@ -2849,7 +2844,8 @@
 
         // Dynamic Volume Gate (Trade AI + Market Behaviour AI)
         const minVolNeeded = (isAPlus ? 1.30 : 1.00) + Number(aiPol.bonusVolRatio || 0) + Number(mb.dynamicVolBonus || 0);
-        const aiBlockedSess = Array.isArray(aiPol.blockedSessions) && aiPol.blockedSessions.includes(sessionName);
+        // Session blocking disabled: valid high-quality setups can trigger in active sessions while bad situations are blocked by Loss-DNA
+        const aiBlockedSess = false;
         const aiBlockedDir = Array.isArray(aiPol.blockedDirections) && aiPol.blockedDirections.includes(direction);
         const minSniperReq = isAPlus ? Number(aiPol.minSniperScoreAPlus || 80) : Number(aiPol.minSniperScoreSmc || 72);
 
@@ -3298,6 +3294,99 @@
           saveAiPolicy();
         }
         if (updated) savePermanentVault();
+      }
+
+      let catchupBannerShownOnce = false;
+      function runAutoCatchup(reasonLabel = "Reopen / Unlock") {
+        if (!state.isLiveFeed) return;
+        const activeTrades = state.history.filter(t => t.status === "ACTIVE");
+        if (!activeTrades.length) return;
+
+        let caughtCount = 0;
+        const caughtSummaries = [];
+
+        activeTrades.forEach(tr => {
+          const md = state.market[tr.pairId];
+          if (!md || !md.isLive || md.timeframeSynced === false) return;
+          if (!Array.isArray(md.candles) || md.candles.length === 0) return;
+
+          const openedAt = Number(tr.timestamp || 0);
+          const relevantCandles = md.candles.filter(c => Number(c.time || 0) >= openedAt - 300000);
+          if (!relevantCandles.length) return;
+
+          const isLong = tr.direction === "LONG";
+          let hitKind = null;
+          let hitPriceVal = null;
+
+          for (let i = 0; i < relevantCandles.length; i++) {
+            const c = relevantCandles[i];
+            if (!c || !c.close || !c.high || !c.low) continue;
+            if (i > 0 && relevantCandles[i - 1].close > 0 && Math.abs(c.close - relevantCandles[i - 1].close) / relevantCandles[i - 1].close > 0.08) {
+              continue;
+            }
+
+            const hitTp2 = isLong ? c.high >= tr.target2 : c.low <= tr.target2;
+            const hitTp1 = isLong ? c.high >= tr.target1 : c.low <= tr.target1;
+            const hitSl = isLong ? c.low <= tr.stopLoss : c.high >= tr.stopLoss;
+
+            // Conservative order when both TP and SL are inside a missed candle: check SL first unless TP1 already reached
+            if (hitTp2) {
+              hitKind = "TP2_HIT";
+              hitPriceVal = Number(tr.target2);
+              break;
+            }
+            if (hitSl && !tr.tp1Reached) {
+              hitKind = "SL_HIT";
+              hitPriceVal = Number(tr.stopLoss);
+              break;
+            }
+            if (hitTp1 && !tr.tp1Reached) {
+              hitKind = "TP1_HIT";
+              hitPriceVal = Number(tr.target1);
+              break;
+            }
+            if (hitSl) {
+              hitKind = "SL_HIT";
+              hitPriceVal = Number(tr.stopLoss);
+              break;
+            }
+          }
+
+          if (hitKind) {
+            caughtCount++;
+            tr.hitTime = Date.now();
+            tr.hitPrice = hitPriceVal;
+            if (hitKind === "TP2_HIT") {
+              tr.tp1Reached = true;
+              tr.tp2Reached = true;
+              tr.status = "TP2_HIT";
+              tr.pnlPct = Number(tr.tp2Pct || 1.5);
+              caughtSummaries.push(`${tr.pairLabel} TP2 (+${tr.pnlPct.toFixed(2)}%)`);
+            } else if (hitKind === "TP1_HIT") {
+              tr.tp1Reached = true;
+              tr.status = "TP1_HIT";
+              tr.pnlPct = Number(tr.tp1Pct || 0.8);
+              caughtSummaries.push(`${tr.pairLabel} TP1 (+${tr.pnlPct.toFixed(2)}%)`);
+            } else if (hitKind === "SL_HIT") {
+              tr.slReached = true;
+              tr.status = "SL_HIT";
+              tr.pnlPct = -Math.abs(Number(tr.slPct || 0.5));
+              caughtSummaries.push(`${tr.pairLabel} SL (${tr.pnlPct.toFixed(2)}%)`);
+            }
+          }
+        });
+
+        if (caughtCount > 0) {
+          savePermanentVault();
+          runSelfImprovingAnalyzer(false);
+          renderAll();
+          playChime("win");
+          showToast(`🔄 Auto-Catchup (${reasonLabel}): ${caughtSummaries.join(" • ")}`);
+          sendSystemNotification(
+            `🔄 Auto-Catchup (${caughtCount} Trade Closed)`,
+            caughtSummaries.join(" | ")
+          );
+        }
       }
 
       function onOutcomeHit(tr, outcomeType) {
@@ -4769,7 +4858,13 @@
         if (document.visibilityState === "hidden") {
           savePermanentVault();
         } else if (document.visibilityState === "visible") {
-          syncBinanceData(false);
+          syncBinanceData(false).then(() => runAutoCatchup("Unlock / Reopen"));
+        }
+      });
+
+      window.addEventListener("pageshow", () => {
+        if (state.isLiveFeed) {
+          runAutoCatchup("Page Reopen");
         }
       });
 
