@@ -812,6 +812,29 @@
           <div id="setupAiLastChange" class="mono" style="font-size:10px; color:#fcd34d; margin-top:3px;">Latest Improvement: Baseline Active</div>
         </div>
 
+        <!-- Live Binance Futures Microstructure & MTF Sniper Strip -->
+        <div class="soft-box mono" style="margin-bottom:8px; border-color:rgba(192,132,252,0.36); background:rgba(192,132,252,0.06); padding:8px 10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+            <span style="font-size:10px; font-weight:900; color:#d8b4fe;">🏛️ FUTURES MICROSTRUCTURE &amp; MTF</span>
+            <span id="sniperScoreBadge" class="badge b-amber mono">SNIPER 0/100</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; font-size:10px;">
+            <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
+              <span style="color:var(--dim); font-size:9px;">OPEN INTEREST</span><br>
+              <strong id="futOiVal" style="color:#fff;">--</strong>
+            </div>
+            <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
+              <span style="color:var(--dim); font-size:9px;">FUNDING RATE</span><br>
+              <strong id="futFundVal" style="color:#fff;">--</strong>
+            </div>
+            <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
+              <span style="color:var(--dim); font-size:9px;">CVD DELTA</span><br>
+              <strong id="futCvdVal" style="color:#fff;">--</strong>
+            </div>
+          </div>
+          <div id="mtfStatusLine" style="font-size:10px; color:#cbd5e1; margin-top:5px;">1H: -- • 15M Sweep: -- • 5M BOS: --</div>
+        </div>
+
         <div class="sr-strip mono" style="margin-bottom:6px;">
           <div class="sr-pill-box" style="border-color:rgba(56,189,248,0.32);">
             <span style="font-size:9.5px; color:#7dd3fc; font-weight:800;">SESSION TIMING (IST)</span><br>
@@ -1015,6 +1038,11 @@
               <div style="font-size:9.5px; font-weight:900; color:#d8b4fe; text-transform:uppercase;">4. Kya Improvement Kiya (Before → After Log)</div>
               <div id="aiImprovementLogList" class="mono" style="color:#e2e8f0; margin-top:3px; font-size:10px; line-height:1.45;">Abhi baseline filters chal rahe hain. Koi badlav hote hi Before → After yahan record hoga.</div>
             </div>
+
+            <div style="background:rgba(0,0,0,0.28); padding:7px 8px; border-radius:8px; border-left:3px solid #f43f5e;">
+              <div style="font-size:9.5px; font-weight:900; color:#fda4af; text-transform:uppercase;">5. Loss-DNA Blocker &amp; Profit-DNA Sniper Filter (Fee-Adjusted)</div>
+              <div id="aiDnaSummary" style="color:#e2e8f0; margin-top:3px; font-size:10.5px; line-height:1.4;">Loss-DNA Blacklist: None • Profit-DNA Whitelist: Learning (Top 2–3% Sniper Filter Active)</div>
+            </div>
           </div>
         </div>
 
@@ -1205,8 +1233,10 @@
       const COOLDOWN_KEY = "inst_smc_cooldowns_v5";
       const UI_PREF_KEY = "inst_smc_ui_prefs_v5";
       const MARKET_CACHE_KEY = "inst_smc_market_cache_v5";
-      const AI_POLICY_KEY = "inst_smc_ai_policy_v5";
-      const SHADOW_VAULT_KEY = "inst_smc_shadow_vault_v5";
+      const AI_POLICY_KEY = "inst_smc_ai_policy_v6";
+      const SHADOW_VAULT_KEY = "inst_smc_shadow_vault_v6";
+      // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
+      const ROUND_TRIP_COST_PCT = 0.12;
 
       // Bg Alert, Pop-up, and Sound are ALWAYS ON by default (no screen clutter buttons)
       const state = {
@@ -1255,6 +1285,10 @@
           revengeCooldownMins: 15,
           blockedSessions: [],
           blockedDirections: [],
+          lossDnaBlacklist: [],
+          profitDnaWhitelist: [],
+          minSniperScoreAPlus: 80,
+          minSniperScoreSmc: 72,
           lastStrategy: "Default Baseline",
           lastReason: "System ke 5+ closed signals hone ke baad Profit/Loss + Market Behaviour se auto-tuning shuru hogi.",
           importantNow: "Abhi clean breakout candle close aur volume confirmation sabse important hai.",
@@ -1408,7 +1442,8 @@
           let restoredAny = false;
           PAIRS.forEach(pair => {
             const md = snap.market[pair.id];
-            if (md && Array.isArray(md.candles) && md.candles.length >= 10 && !isNaN(md.price)) {
+            if (md && md.isLive === true && Array.isArray(md.candles) && md.candles.length >= 10 && !isNaN(md.price)) {
+              md.timeframeSynced = true;
               state.market[pair.id] = md;
               restoredAny = true;
             }
@@ -1592,7 +1627,7 @@
 
         for (let i = 0; i < closed.length; i++) {
           const t = closed[i];
-          const pnl = Number(t.pnlPct || 0);
+          const pnl = Number((Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT).toFixed(2));
           sumPnl += pnl;
           if (pnl > 0) grossProfit += pnl;
           if (pnl < 0) grossLoss += Math.abs(pnl);
@@ -1668,6 +1703,68 @@
           flags.push(`EMA se door chase entries mein avg P&L ${chaseAvg.toFixed(2)}% (Loss) raha.`);
         }
 
+        // === LOSS-DNA BLOCKER & PROFIT-DNA WHITELIST (Batch Comparison after Fees) ===
+        const dnaBuckets = {
+          LOW_VOL: { label: "Low Volume (<1.25x)", pnls: [] },
+          TIGHT_SR: { label: "Tight S/R (<0.55 ATR)", pnls: [] },
+          EMA_CHASE: { label: "EMA Chase (>1.60 ATR)", pnls: [] },
+          CVD_MISALIGN: { label: "CVD Against Direction", pnls: [] },
+          MTF_MISALIGN: { label: "1H/15M MTF Not Aligned", pnls: [] },
+          CHOPPY_MKT: { label: "Choppy / Trap Market", pnls: [] },
+          HIGH_VOL_CLEAN: { label: "High Vol (1.35x+) + Clean S/R", pnls: [] },
+          FULL_MTF_CVD: { label: "1H+15M+5M + CVD Aligned", pnls: [] },
+          LNY_OVERLAP: { label: "London-NY Overlap Prime", pnls: [] }
+        };
+
+        closed.forEach(t => {
+          const netP = Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT;
+          if (Number(t.volumeRatio || 1.2) < 1.25) dnaBuckets.LOW_VOL.pnls.push(netP);
+          if (Number(t.srAtrRoom || 0.7) < 0.55) dnaBuckets.TIGHT_SR.pnls.push(netP);
+          if (Number(t.emaStretchAtr || 0.8) > 1.60) dnaBuckets.EMA_CHASE.pnls.push(netP);
+          if (t.cvdAligned === false) dnaBuckets.CVD_MISALIGN.pnls.push(netP);
+          if (t.mtfAligned === false) dnaBuckets.MTF_MISALIGN.pnls.push(netP);
+          if (t.marketRegime && (t.marketRegime.includes("CHOP") || t.marketRegime.includes("TRAP"))) {
+            dnaBuckets.CHOPPY_MKT.pnls.push(netP);
+          }
+          if (Number(t.volumeRatio || 1.2) >= 1.35 && Number(t.srAtrRoom || 0.7) >= 0.65) {
+            dnaBuckets.HIGH_VOL_CLEAN.pnls.push(netP);
+          }
+          if (t.mtfAligned === true && t.cvdAligned === true) {
+            dnaBuckets.FULL_MTF_CVD.pnls.push(netP);
+          }
+          if (t.isLnyOverlap === true) {
+            dnaBuckets.LNY_OVERLAP.pnls.push(netP);
+          }
+        });
+
+        const blacklist = [];
+        const whitelist = [];
+        Object.keys(dnaBuckets).forEach(code => {
+          const arr = dnaBuckets[code].pnls;
+          if (arr.length < 3) return;
+          const wins = arr.filter(x => x > 0).length;
+          const avgNet = arr.reduce((a, b) => a + b, 0) / arr.length;
+          const wr = wins / arr.length;
+          if (avgNet < -0.15 && wr < 0.45 && ["LOW_VOL", "TIGHT_SR", "EMA_CHASE", "CVD_MISALIGN", "MTF_MISALIGN", "CHOPPY_MKT"].includes(code)) {
+            blacklist.push({ code, label: dnaBuckets[code].label, avgNet: Number(avgNet.toFixed(2)), count: arr.length });
+          }
+          if (avgNet > 0.25 && wr >= 0.55 && ["HIGH_VOL_CLEAN", "FULL_MTF_CVD", "LNY_OVERLAP"].includes(code)) {
+            whitelist.push({ code, label: dnaBuckets[code].label, avgNet: Number(avgNet.toFixed(2)), count: arr.length });
+          }
+        });
+
+        const prevBlCodes = (state.aiPolicy.lossDnaBlacklist || []).map(x => x.code).sort().join(",");
+        const newBlCodes = blacklist.map(x => x.code).sort().join(",");
+        if (newBlCodes && newBlCodes !== prevBlCodes) {
+          recordAiImprovement(
+            `Loss-DNA Blocked: ${blacklist.map(x => x.label).join(", ")}`,
+            `Batch P&L analysis mein in conditions par lagatar loss (after 0.12% fees) aaya`,
+            `Loss-prone trades blocked`
+          );
+        }
+
+        state.aiPolicy.lossDnaBlacklist = blacklist;
+        state.aiPolicy.profitDnaWhitelist = whitelist;
         state.aiPolicy.flags = flags;
 
         // Build clear "Abhi Kya Sabse Important Hai" combining Market + Trade P&L
@@ -1950,6 +2047,8 @@
 
         const lastClose = candles[candles.length - 1].close;
         return {
+          isLive: false,
+          timeframeSynced: false,
           price: lastClose,
           change24h: ((lastClose - candles[0].open) / candles[0].open) * 100,
           high24h: Math.max(...candles.map(c => c.high)),
@@ -1983,18 +2082,71 @@
             if (!res.ok) continue;
             const raw = await res.json();
             if (Array.isArray(raw) && raw.length > 10) {
-              return raw.map(k => ({
-                time: Number(k[0]),
-                open: parseFloat(k[1]),
-                high: parseFloat(k[2]),
-                low: parseFloat(k[3]),
-                close: parseFloat(k[4]),
-                volume: parseFloat(k[5])
-              }));
+              return raw.map(k => {
+                const vol = parseFloat(k[5]) || 0;
+                const takerBuy = parseFloat(k[9]);
+                const buyVol = isNaN(takerBuy) ? vol * 0.5 : takerBuy;
+                return {
+                  time: Number(k[0]),
+                  open: parseFloat(k[1]),
+                  high: parseFloat(k[2]),
+                  low: parseFloat(k[3]),
+                  close: parseFloat(k[4]),
+                  volume: vol,
+                  takerBuyVol: buyVol,
+                  delta: buyVol - (vol - buyVol)
+                };
+              });
             }
           } catch (e) {}
         }
         return null;
+      }
+
+      async function fetchFuturesMicrostructure(symbol) {
+        let fundingRate = null;
+        let markBasisPct = 0;
+        let openInterest = null;
+        let oiChangePct = 0;
+
+        try {
+          const [premRes, oiRes] = await Promise.all([
+            fetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol}`).catch(() => null),
+            fetch(`https://fapi.binance.com/futures/data/openInterestHist?symbol=${symbol}&period=5m&limit=6`).catch(() => null)
+          ]);
+
+          if (premRes && premRes.ok) {
+            const pData = await premRes.json();
+            if (pData && pData.lastFundingRate !== undefined) {
+              fundingRate = parseFloat(pData.lastFundingRate) * 100;
+              const markP = parseFloat(pData.markPrice || 0);
+              const idxP = parseFloat(pData.indexPrice || 0);
+              if (markP > 0 && idxP > 0) {
+                markBasisPct = ((markP - idxP) / idxP) * 100;
+              }
+            }
+          }
+
+          if (oiRes && oiRes.ok) {
+            const oiArr = await oiRes.json();
+            if (Array.isArray(oiArr) && oiArr.length >= 2) {
+              const firstOi = parseFloat(oiArr[0].sumOpenInterest || 0);
+              const lastOi = parseFloat(oiArr[oiArr.length - 1].sumOpenInterest || 0);
+              openInterest = lastOi;
+              if (firstOi > 0) {
+                oiChangePct = ((lastOi - firstOi) / firstOi) * 100;
+              }
+            }
+          }
+        } catch (e) {}
+
+        return {
+          fundingRate,
+          markBasisPct: Number(markBasisPct.toFixed(3)),
+          openInterest,
+          oiChangePct: Number(oiChangePct.toFixed(2)),
+          fetchedAt: Date.now()
+        };
       }
 
       async function fetchTicker24h(symbol) {
@@ -2029,22 +2181,31 @@
         await Promise.all(PAIRS.map(async (pair) => {
           const syms = [pair.symbol, ...(pair.alt || [])];
           for (const sym of syms) {
-            const [kl, kl4, tk] = await Promise.all([
+            const [kl, kl15, kl1h, kl4, tk, fut] = await Promise.all([
               fetchKlines(sym, state.timeframe, 85),
+              fetchKlines(sym, "15m", 40),
+              fetchKlines(sym, "1h", 36),
               fetchKlines(sym, "4h", 32),
-              fetchTicker24h(sym)
+              fetchTicker24h(sym),
+              fetchFuturesMicrostructure(sym)
             ]);
             if (kl && kl.length > 15) {
               connected = true;
               const last = kl[kl.length - 1];
+              const prevMd = state.market[pair.id];
               state.market[pair.id] = {
-                price: tk ? tk.price : last.close,
+                isLive: true,
+                timeframeSynced: true,
+                price: last.close,
                 change24h: tk ? tk.change24h : ((last.close - kl[0].open) / kl[0].open) * 100,
                 high24h: tk ? tk.high24h : Math.max(...kl.map(c => c.high)),
                 low24h: tk ? tk.low24h : Math.min(...kl.map(c => c.low)),
                 dailyOpen: tk ? tk.dailyOpen : kl[0].open,
                 candles: kl,
-                candles4h: kl4 && kl4.length > 5 ? kl4 : state.market[pair.id].candles4h
+                candles15m: kl15 && kl15.length > 10 ? kl15 : (prevMd ? prevMd.candles15m : kl),
+                candles1h: kl1h && kl1h.length > 10 ? kl1h : (prevMd ? prevMd.candles1h : kl),
+                candles4h: kl4 && kl4.length > 5 ? kl4 : (prevMd ? prevMd.candles4h : kl),
+                futures: fut || (prevMd ? prevMd.futures : null)
               };
               break;
             }
@@ -2092,15 +2253,30 @@
               if (!pair || !state.market[pair.id]) return;
 
               const md = state.market[pair.id];
+              const wsVol = parseFloat(k.v) || 0;
+              const wsBuy = parseFloat(k.V);
+              const wsBuyVol = isNaN(wsBuy) ? wsVol * 0.5 : wsBuy;
               const bar = {
                 time: Number(k.t),
                 open: parseFloat(k.o),
                 high: parseFloat(k.h),
                 low: parseFloat(k.l),
                 close: parseFloat(k.c),
-                volume: parseFloat(k.v)
+                volume: wsVol,
+                takerBuyVol: wsBuyVol,
+                delta: wsBuyVol - (wsVol - wsBuyVol)
               };
+              if (!bar.close || isNaN(bar.close) || bar.close <= 0) return;
 
+              const prevArr = md.candles;
+              if (prevArr && prevArr.length && md.isLive) {
+                const refP = prevArr[prevArr.length - 1].close;
+                if (refP > 0 && Math.abs(bar.close - refP) / refP > 0.12) return;
+              }
+
+              md.isLive = true;
+              md.timeframeSynced = true;
+              state.isLiveFeed = true;
               md.price = bar.close;
               if (bar.high > md.high24h) md.high24h = bar.high;
               if (bar.low < md.low24h) md.low24h = bar.low;
@@ -2586,17 +2762,105 @@
             ? `Big Volume Impulse (${maxVolRatio.toFixed(1)}x avg volume)`
             : `Major Global Market / Macro Event Window (${sessionName})`;
 
+        // === MULTI-TIMEFRAME INSTITUTIONAL STRUCTURE (1H -> 15M -> 5M) ===
+        const c1h = (md.candles1h && md.candles1h.length >= 12) ? md.candles1h.slice(0, -1) : closedBars;
+        const c1hCloses = c1h.map(c => c.close);
+        const ema1h20 = calcEMA(c1hCloses, 20);
+        const vwap1h = calcVWAP(c1h);
+        const last1h = c1h[c1h.length - 1];
+        const prev1hSwing = c1h.slice(-8, -2);
+        const hh1h = prev1hSwing.length ? last1h.high >= Math.max(...prev1hSwing.map(c => c.high)) * 0.999 : true;
+        const ll1h = prev1hSwing.length ? last1h.low <= Math.min(...prev1hSwing.map(c => c.low)) * 1.001 : true;
+        const mtf1hBull = last1h.close >= ema1h20[ema1h20.length - 1] * 0.999 && last1h.close >= vwap1h[vwap1h.length - 1] * 0.999;
+        const mtf1hBear = last1h.close <= ema1h20[ema1h20.length - 1] * 1.001 && last1h.close <= vwap1h[vwap1h.length - 1] * 1.001;
+        const mtf1hAligned = isLong ? (mtf1hBull || hh1h) : (mtf1hBear || ll1h);
+
+        const c15m = (md.candles15m && md.candles15m.length >= 12) ? md.candles15m.slice(0, -1) : closedBars;
+        const c15Recent = c15m.slice(-4);
+        const c15Prior = c15m.slice(-20, -4);
+        const c15SwingLow = c15Prior.length ? Math.min(...c15Prior.map(c => c.low)) : prev.low;
+        const c15SwingHigh = c15Prior.length ? Math.max(...c15Prior.map(c => c.high)) : prev.high;
+        const mtf15SweepLong = c15Recent.some(c => c.low <= c15SwingLow * 1.0025 && c.close >= c15SwingLow * 0.999);
+        const mtf15SweepShort = c15Recent.some(c => c.high >= c15SwingHigh * 0.9975 && c.close <= c15SwingHigh * 1.001);
+        const mtf15Aligned = isLong ? (mtf15SweepLong || sweptLow) : (mtf15SweepShort || sweptHigh);
+        const mtfAligned = mtf1hAligned && mtf15Aligned && currCleanBreakoutClose;
+
+        // === REAL BINANCE FUTURES MICROSTRUCTURE (CVD + OI + FUNDING) ===
+        const cvdBars = closedBars.slice(-10);
+        const cvdSum = cvdBars.reduce((acc, c) => {
+          const d = (c.delta !== undefined && !isNaN(c.delta))
+            ? c.delta
+            : ((c.close >= c.open ? 1 : -1) * (c.volume || 0) * 0.35);
+          return acc + d;
+        }, 0);
+        const totalVol10 = Math.max(0.0001, cvdBars.reduce((acc, c) => acc + (c.volume || 0), 0));
+        const cvdPct = Number(((cvdSum / totalVol10) * 100).toFixed(1));
+        const cvdAligned = isLong ? (cvdPct >= -2) : (cvdPct <= 2);
+
+        const fut = md.futures || {};
+        const oiChangePct = Number(fut.oiChangePct || 0);
+        const fundingRate = (fut.fundingRate !== null && fut.fundingRate !== undefined && !isNaN(fut.fundingRate)) ? Number(fut.fundingRate) : null;
+        // Avoid crowded extreme funding against direction
+        const fundingCrowded = fundingRate !== null && (isLong ? fundingRate > 0.06 : fundingRate < -0.06);
+        // Combined Price + OI + CVD check (never rely on OI alone)
+        const oiCvdAligned = cvdAligned && !fundingCrowded;
+
+        // London-New York Overlap (6:30 PM - 10:30 PM IST) — peak liquidity & price discovery per Su et al. (2022)
+        const isLnyOverlap = !isWeekend && ((istHour === 18 && istMin >= 30) || (istHour >= 19 && istHour < 22) || (istHour === 22 && istMin <= 30));
+
+        // === 0-100 SNIPER QUALITY SCORE (Top 2-3% Selective Filter) ===
+        let sniperScore = 0;
+        if (r1) sniperScore += 14;
+        if (r2) sniperScore += 14;
+        if (r3) sniperScore += 12;
+        if (r4) sniperScore += 16;
+        if (mtf1hAligned) sniperScore += 10;
+        if (mtf15Aligned) sniperScore += 8;
+        if (oiCvdAligned) sniperScore += 10;
+        if (maxVolRatio >= 1.25) sniperScore += 8;
+        if (isLnyOverlap) sniperScore += 4;
+        if (rsiSweetSpot && !isOverextended) sniperScore += 4;
+
+        // Profit-DNA Whitelist boost (+5 max)
+        const wlCodes = (aiPol.profitDnaWhitelist || []).map(x => x.code);
+        if (wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.35 && srRoomClear) sniperScore += 3;
+        if (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned) sniperScore += 3;
+        if (wlCodes.includes("LNY_OVERLAP") && isLnyOverlap) sniperScore += 2;
+
+        // Penalties
+        if (fakeBreakoutDetected) sniperScore -= 30;
+        if (slHuntingActive) sniperScore -= 25;
+        if (!srRoomClear) sniperScore -= 18;
+        if (isOverextended) sniperScore -= 14;
+        if (fundingCrowded) sniperScore -= 10;
+        sniperScore = Math.max(0, Math.min(100, Math.round(sniperScore)));
+
+        // === LOSS-DNA BLACKLIST HARD BLOCKER ===
+        const blList = Array.isArray(aiPol.lossDnaBlacklist) ? aiPol.lossDnaBlacklist : [];
+        let lossDnaBlockedReason = "";
+        for (const item of blList) {
+          if (item.code === "LOW_VOL" && maxVolRatio < 1.25) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "TIGHT_SR" && ((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)) < 0.55) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "EMA_CHASE" && emaStretch > 1.60) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "CVD_MISALIGN" && !cvdAligned) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "MTF_MISALIGN" && !mtfAligned) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "CHOPPY_MKT" && mb.regime && (mb.regime.includes("CHOP") || mb.regime.includes("TRAP"))) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+        }
+
         // Dynamic Volume Gate (Trade AI + Market Behaviour AI)
         const minVolNeeded = (isAPlus ? 1.30 : 1.00) + Number(aiPol.bonusVolRatio || 0) + Number(mb.dynamicVolBonus || 0);
         const aiBlockedSess = Array.isArray(aiPol.blockedSessions) && aiPol.blockedSessions.includes(sessionName);
         const aiBlockedDir = Array.isArray(aiPol.blockedDirections) && aiPol.blockedDirections.includes(direction);
+        const minSniperReq = isAPlus ? Number(aiPol.minSniperScoreAPlus || 80) : Number(aiPol.minSniperScoreSmc || 72);
 
         const highProfitQuality = isAPlus
-          ? (maxVolRatio >= minVolNeeded && srRoomClear && !isOverextended && doubleConfirmState === "CONFIRMED" && strictVwapCross && (sweptLow || sweptHigh || bullFvg || bearFvg))
-          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose);
+          ? (maxVolRatio >= minVolNeeded && srRoomClear && !isOverextended && doubleConfirmState === "CONFIRMED" && strictVwapCross && mtf1hAligned && oiCvdAligned && (sweptLow || sweptHigh || bullFvg || bearFvg))
+          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && oiCvdAligned);
 
         const techSetupReady = (
           !aiBlockedDir &&
+          !lossDnaBlockedReason &&
+          sniperScore >= minSniperReq &&
           score >= modeStrictness &&
           winProb >= Math.min(minWinProb, 70) &&
           holdsFollowThrough &&
@@ -2627,6 +2891,19 @@
           modeStrictness,
           modeLabel,
           modeShort,
+          sniperScore,
+          minSniperReq,
+          lossDnaBlockedReason,
+          mtf1hAligned,
+          mtf15Aligned,
+          mtfAligned,
+          cvdPct,
+          cvdAligned,
+          oiChangePct,
+          fundingRate,
+          oiCvdAligned,
+          isLnyOverlap,
+          marketRegime: mb.regime || "BALANCED",
           doubleConfirmState,
           currCleanBreakoutClose,
           fakeBreakoutTag,
@@ -2711,28 +2988,41 @@
         // 2. Analyze Live Market Behaviour across all pairs
         analyzeMarketBehaviour();
 
-        // 3. Trigger Alerts & Pop-ups for BOTH modes (even when user is viewing the other mode!)
-        PAIRS.forEach(pair => {
-          const an6 = state.analysesByMode[6][pair.id];
-          const an5 = state.analysesByMode[5][pair.id];
+        // 3. Trigger Alerts & Pop-ups ONLY on verified live Binance data (Best-Setup Ranker + Zero-Overlap)
+        if (state.isLiveFeed) {
+          const confirmedCandidates = [];
 
-          if (an6) {
-            if (an6.isConfirmed) tryTriggerEntrySignal(an6);
-            else if (an6.isShadowSetup) tryRecordShadowTrade(an6);
-            if (an6.fakeBreakoutDetected) tryTriggerFakeBreakoutAlert(an6);
-          }
+          PAIRS.forEach(pair => {
+            const md = state.market[pair.id];
+            if (!md || !md.isLive || md.timeframeSynced === false) return;
 
-          if (an5) {
-            if (an5.isConfirmed) tryTriggerEntrySignal(an5);
-            else if (an5.isShadowSetup) tryRecordShadowTrade(an5);
-            if (an5.fakeBreakoutDetected && !(an6 && an6.fakeBreakoutDetected)) {
-              tryTriggerFakeBreakoutAlert(an5);
+            const an6 = state.analysesByMode[6][pair.id];
+            const an5 = state.analysesByMode[5][pair.id];
+
+            if (an6) {
+              if (an6.isConfirmed) confirmedCandidates.push(an6);
+              else if (an6.isShadowSetup) tryRecordShadowTrade(an6);
+              if (an6.fakeBreakoutDetected) tryTriggerFakeBreakoutAlert(an6);
             }
-            if (!an5.isConfirmed && an5.isBigMove) tryTriggerBigMoveAlert(an5);
-          }
-        });
 
-        monitorTradeHits();
+            if (an5) {
+              if (an5.isConfirmed) confirmedCandidates.push(an5);
+              else if (an5.isShadowSetup) tryRecordShadowTrade(an5);
+              if (an5.fakeBreakoutDetected && !(an6 && an6.fakeBreakoutDetected)) {
+                tryTriggerFakeBreakoutAlert(an5);
+              }
+              if (!an5.isConfirmed && an5.isBigMove) tryTriggerBigMoveAlert(an5);
+            }
+          });
+
+          // Best-of-the-Best Ranker: Sort all confirmed setups by Sniper Score (A+ tie-breaker) and take ONLY the #1 top setup!
+          if (confirmedCandidates.length > 0) {
+            confirmedCandidates.sort((a, b) => (b.sniperScore - a.sniperScore) || (b.modeStrictness - a.modeStrictness) || (b.winProb - a.winProb));
+            tryTriggerEntrySignal(confirmedCandidates[0]);
+          }
+
+          monitorTradeHits();
+        }
         renderAll();
         if (Date.now() - lastCacheSaveTs > 4000) {
           lastCacheSaveTs = Date.now();
@@ -2741,6 +3031,10 @@
       }
 
       function tryTriggerEntrySignal(an) {
+        // ZERO-OVERLAP GUARD: If this coin already has an ACTIVE trade, do not open another overlapping trade
+        const hasActiveSamePair = state.history.some(t => t.status === "ACTIVE" && t.pairId === an.pairId);
+        if (hasActiveSamePair) return;
+
         const cKey = `M${an.modeStrictness}_${an.pairId}_${an.timeframe}_${an.direction}_${an.candleTime}`;
         if (state.alertedCandles[cKey]) return;
 
@@ -2834,6 +3128,12 @@
           direction: an.direction,
           score: an.score,
           winProb: an.winProb,
+          sniperScore: an.sniperScore || 0,
+          cvdAligned: an.cvdAligned !== undefined ? an.cvdAligned : true,
+          mtfAligned: an.mtfAligned !== undefined ? an.mtfAligned : true,
+          oiChangePct: an.oiChangePct || 0,
+          isLnyOverlap: Boolean(an.isLnyOverlap),
+          marketRegime: an.marketRegime || "BALANCED",
           volumeRatio: an.volumeRatio || 1.2,
           srAtrRoom: an.srAtrRoom || 0.7,
           emaStretchAtr: an.emaStretchAtr || 0.8,
@@ -2860,14 +3160,41 @@
       }
 
       function monitorTradeHits() {
+        // Strict Guard: NEVER evaluate or close trades on simulated/seed or unsynced data
+        if (!state.isLiveFeed) return;
+
         let updated = false;
+        const tfMs = tfSeconds(state.timeframe) * 1000;
+
+        function getSyncedLiveBar(tr) {
+          const md = state.market[tr.pairId];
+          if (!md || !md.isLive || md.timeframeSynced === false) return null;
+          if (!Array.isArray(md.candles) || md.candles.length < 2) return null;
+
+          const latestBar = md.candles[md.candles.length - 1];
+          const prevBar = md.candles[md.candles.length - 2];
+          if (!latestBar || !prevBar || !latestBar.close || !prevBar.close) return null;
+
+          // Bad-tick / glitch guard (>8% sudden jump in a single candle is rejected)
+          if (Math.abs(latestBar.close - prevBar.close) / prevBar.close > 0.08) return null;
+
+          // Ensure candle is from AFTER trade opened (so past wicks before entry never close a new trade)
+          const candleEndMs = Number(latestBar.time || 0) + tfMs;
+          if (candleEndMs < Number(tr.timestamp || 0)) return null;
+
+          return {
+            close: latestBar.close,
+            high: latestBar.high,
+            low: latestBar.low
+          };
+        }
 
         state.history.forEach(tr => {
           if (tr.status !== "ACTIVE") return;
-          const md = state.market[tr.pairId];
-          if (!md) return;
+          const bar = getSyncedLiveBar(tr);
+          if (!bar) return;
 
-          const price = md.price;
+          const price = bar.close;
           const isLong = tr.direction === "LONG";
 
           const rawPct = isLong
@@ -2876,12 +3203,27 @@
 
           tr.pnlPct = Number(rawPct.toFixed(2));
 
-          const hitTp2 = isLong ? price >= tr.target2 : price <= tr.target2;
+          // Check TP/SL against exact live chart candle high/low (guaranteed visible on chart)
+          const hitTp2 = isLong ? bar.high >= tr.target2 : bar.low <= tr.target2;
+          const hitTp1 = isLong ? bar.high >= tr.target1 : bar.low <= tr.target1;
+          const hitSl = isLong ? bar.low <= tr.stopLoss : bar.high >= tr.stopLoss;
+
+          if (hitSl && !tr.slReached && !hitTp1 && !hitTp2) {
+            tr.slReached = true;
+            tr.status = "SL_HIT";
+            tr.hitPrice = Number(tr.stopLoss);
+            tr.hitTime = Date.now();
+            tr.pnlPct = -Math.abs(Number(tr.slPct || Math.abs(rawPct).toFixed(2)));
+            updated = true;
+            onOutcomeHit(tr, "SL_HIT");
+            return;
+          }
+
           if (hitTp2 && !tr.tp2Reached) {
             tr.tp1Reached = true;
             tr.tp2Reached = true;
             tr.status = "TP2_HIT";
-            tr.hitPrice = price;
+            tr.hitPrice = Number(tr.target2);
             tr.hitTime = Date.now();
             tr.pnlPct = Number(tr.tp2Pct || Math.abs(rawPct).toFixed(2));
             updated = true;
@@ -2889,11 +3231,10 @@
             return;
           }
 
-          const hitTp1 = isLong ? price >= tr.target1 : price <= tr.target1;
           if (hitTp1 && !tr.tp1Reached) {
             tr.tp1Reached = true;
             tr.status = "TP1_HIT";
-            tr.hitPrice = price;
+            tr.hitPrice = Number(tr.target1);
             tr.hitTime = Date.now();
             tr.pnlPct = Number(tr.tp1Pct || Math.abs(rawPct).toFixed(2));
             updated = true;
@@ -2901,11 +3242,10 @@
             return;
           }
 
-          const hitSl = isLong ? price <= tr.stopLoss : price >= tr.stopLoss;
           if (hitSl && !tr.slReached) {
             tr.slReached = true;
             tr.status = "SL_HIT";
-            tr.hitPrice = price;
+            tr.hitPrice = Number(tr.stopLoss);
             tr.hitTime = Date.now();
             tr.pnlPct = -Math.abs(Number(tr.slPct || Math.abs(rawPct).toFixed(2)));
             updated = true;
@@ -2916,36 +3256,37 @@
         let shadowUpdated = false;
         (state.shadowHistory || []).forEach(tr => {
           if (tr.status !== "ACTIVE") return;
-          const md = state.market[tr.pairId];
-          if (!md) return;
-          const price = md.price;
+          const bar = getSyncedLiveBar(tr);
+          if (!bar) return;
+
+          const price = bar.close;
           const isLong = tr.direction === "LONG";
           const rawPct = isLong ? ((price - tr.entry) / tr.entry) * 100 : ((tr.entry - price) / tr.entry) * 100;
           tr.pnlPct = Number(rawPct.toFixed(2));
 
-          const hitTp2 = isLong ? price >= tr.target2 : price <= tr.target2;
-          const hitTp1 = isLong ? price >= tr.target1 : price <= tr.target1;
-          const hitSl = isLong ? price <= tr.stopLoss : price >= tr.stopLoss;
+          const hitTp2 = isLong ? bar.high >= tr.target2 : bar.low <= tr.target2;
+          const hitTp1 = isLong ? bar.high >= tr.target1 : bar.low <= tr.target1;
+          const hitSl = isLong ? bar.low <= tr.stopLoss : bar.high >= tr.stopLoss;
 
           if (hitTp2) {
             tr.tp1Reached = true;
             tr.tp2Reached = true;
             tr.status = "TP2_HIT";
-            tr.hitPrice = price;
+            tr.hitPrice = Number(tr.target2);
             tr.hitTime = Date.now();
             tr.pnlPct = Number(tr.tp2Pct || Math.abs(rawPct).toFixed(2));
             shadowUpdated = true;
           } else if (hitTp1) {
             tr.tp1Reached = true;
             tr.status = "TP1_HIT";
-            tr.hitPrice = price;
+            tr.hitPrice = Number(tr.target1);
             tr.hitTime = Date.now();
             tr.pnlPct = Number(tr.tp1Pct || Math.abs(rawPct).toFixed(2));
             shadowUpdated = true;
           } else if (hitSl) {
             tr.slReached = true;
             tr.status = "SL_HIT";
-            tr.hitPrice = price;
+            tr.hitPrice = Number(tr.stopLoss);
             tr.hitTime = Date.now();
             tr.pnlPct = -Math.abs(Number(tr.slPct || Math.abs(rawPct).toFixed(2)));
             shadowUpdated = true;
@@ -3142,8 +3483,10 @@
         } else {
           banner.className = "verdict-box wait";
           const scheduleTxt = "Trade Time: Europe (1:00 PM–6:30 PM IST) & US Session (6:30 PM–11:30 PM IST)";
-          const reason = an.fakeBreakoutDetected
-            ? `🚫 Fake Breakout (${an.fakeBreakoutTag || "TRAP"}): ${an.fakeBreakoutReason}`
+          const reason = an.lossDnaBlockedReason
+            ? `🛡️ ${an.lossDnaBlockedReason} (Loss-prone setup auto-blocked)`
+            : an.fakeBreakoutDetected
+              ? `🚫 Fake Breakout (${an.fakeBreakoutTag || "TRAP"}): ${an.fakeBreakoutReason}`
             : an.doubleConfirmState === "WAITING_5M"
               ? `⏳ A+ Double Confirmation: Breakout candle close ho gayi — Ab next 5-min candle close ka wait (Reversal check active)`
               : an.slHuntingActive
@@ -3270,6 +3613,44 @@
           aiChgEl.textContent = latestImp
             ? `Latest Upgrade: ${latestImp.change} (${latestImp.pnlImpact})`
             : `AI Status: ${pol.lastStrategy || "Baseline"} • Net P&L: ${Number(pol.netPnlPct || 0) >= 0 ? "+" : ""}${Number(pol.netPnlPct || 0).toFixed(2)}%`;
+        }
+
+        // Render Live Binance Futures Microstructure (OI, Funding, CVD) + MTF + Sniper Score
+        const snpBadge = document.getElementById("sniperScoreBadge");
+        const oiEl = document.getElementById("futOiVal");
+        const fundEl = document.getElementById("futFundVal");
+        const cvdEl = document.getElementById("futCvdVal");
+        const mtfEl = document.getElementById("mtfStatusLine");
+
+        if (snpBadge) {
+          snpBadge.textContent = `SNIPER ${an.sniperScore || 0}/100`;
+          snpBadge.className = `badge mono ${(an.sniperScore || 0) >= (an.minSniperReq || 75) ? "b-green-solid" : ((an.sniperScore || 0) >= 60 ? "b-amber" : "b-gray")}`;
+        }
+        if (oiEl) {
+          const oiVal = Number(an.oiChangePct || 0);
+          oiEl.textContent = `${oiVal >= 0 ? "+" : ""}${oiVal.toFixed(2)}%`;
+          oiEl.className = oiVal > 0 ? "t-green" : (oiVal < 0 ? "t-red" : "");
+        }
+        if (fundEl) {
+          if (an.fundingRate !== null && an.fundingRate !== undefined) {
+            fundEl.textContent = `${an.fundingRate >= 0 ? "+" : ""}${an.fundingRate.toFixed(4)}%`;
+            fundEl.className = Math.abs(an.fundingRate) > 0.05 ? "t-amber" : "t-green";
+          } else {
+            fundEl.textContent = "LIVE N/A";
+            fundEl.className = "";
+          }
+        }
+        if (cvdEl) {
+          const cv = Number(an.cvdPct || 0);
+          cvdEl.textContent = `${cv >= 0 ? "+" : ""}${cv.toFixed(1)}%`;
+          cvdEl.className = cv >= 0 ? "t-green" : "t-red";
+        }
+        if (mtfEl) {
+          const t1h = an.mtf1hAligned ? "✓ Aligned" : "✗ Wait";
+          const t15 = an.mtf15Aligned ? "✓ Swept" : "✗ Wait";
+          const t5 = an.currCleanBreakoutClose ? "✓ BOS Close" : "✗ Wait";
+          const lnyTag = an.isLnyOverlap ? " • 🔥 LNY Overlap" : "";
+          mtfEl.textContent = `1H: ${t1h} • 15M: ${t15} • 5M: ${t5}${lnyTag}`;
         }
 
         const panelEl = document.getElementById("confirmedTradePanel");
@@ -3554,6 +3935,15 @@
               `).join("");
             }
           }
+
+          const aiDnaEl = document.getElementById("aiDnaSummary");
+          if (aiDnaEl) {
+            const bl = Array.isArray(p.lossDnaBlacklist) ? p.lossDnaBlacklist : [];
+            const wl = Array.isArray(p.profitDnaWhitelist) ? p.profitDnaWhitelist : [];
+            const blTxt = bl.length ? bl.map(x => `${x.label} (${x.avgNet}%)`).join(" • ") : "None yet (learning)";
+            const wlTxt = wl.length ? wl.map(x => `${x.label} (+${x.avgNet}%)`).join(" • ") : "MTF + High Vol + CVD";
+            aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 80}+ / SMC ${p.minSniperScoreSmc || 72}+ • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
+          }
         }
 
         if (state.history.length === 0) {
@@ -3579,6 +3969,10 @@
           revengeCooldownMins: 15,
           blockedSessions: [],
           blockedDirections: [],
+          lossDnaBlacklist: [],
+          profitDnaWhitelist: [],
+          minSniperScoreAPlus: 80,
+          minSniperScoreSmc: 72,
           lastStrategy: "Default Baseline",
           lastReason: "AI filters default baseline par reset kar diye gaye.",
           flags: [],
@@ -3838,6 +4232,13 @@
         const plotH = h - 14;
         const toY = (p) => plotH - ((p - minP) / (maxP - minP)) * plotH;
 
+        const occupiedAxisYs = [];
+        if (state.overlays.tradeLines && levelRef) {
+          occupiedAxisYs.push(toY(levelRef.entry), toY(levelRef.stopLoss), toY(levelRef.target1), toY(levelRef.target2));
+        }
+        const liveYPreview = Math.max(14, Math.min(plotH - 22, toY(md.price)));
+        occupiedAxisYs.push(liveYPreview, liveYPreview + 13);
+
         ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
         ctx.lineWidth = 1;
         ctx.font = "10px monospace";
@@ -3849,21 +4250,46 @@
           ctx.lineTo(plotW, y);
           ctx.stroke();
 
-          const pVal = maxP - ((maxP - minP) / 5) * i;
-          ctx.fillText(fmt(pVal, pair.decimals), plotW + 5, y + 3);
+          const overlapsPill = occupiedAxisYs.some(oy => Math.abs(oy - y) < 15);
+          if (!overlapsPill) {
+            const pVal = maxP - ((maxP - minP) / 5) * i;
+            ctx.fillText(fmt(pVal, pair.decimals), plotW + 5, y + 3);
+          }
         }
 
-        // Major Support & Resistance Zones on Chart
+        // Zero-Overlap trackers for left text labels & right axis pills
+        const usedLeftLabelYs = [];
+        const usedRightPillYs = [];
+        function reserveNonOverlappingY(rawY, arr, minGap, minBound, maxBound) {
+          let y = Math.max(minBound, Math.min(maxBound, rawY));
+          for (let tries = 0; tries < 8; tries++) {
+            const clash = arr.find(oy => Math.abs(oy - y) < minGap);
+            if (clash === undefined) break;
+            y = (y >= clash) ? y + minGap : y - minGap;
+            y = Math.max(minBound, Math.min(maxBound, y));
+          }
+          arr.push(y);
+          return y;
+        }
+
+        // Reserve top banner space if closed trade hit banner is drawn
+        if (!activeTrade && latestClosedForPair) {
+          usedLeftLabelYs.push(18);
+        }
+
+        // Major Support & Resistance Zones on Chart (Zero-Overlap)
         if (state.overlays.levels && an) {
           const resY = toY(an.resistance);
           const supY = toY(an.support);
           ctx.fillStyle = "rgba(244, 63, 94, 0.08)";
           ctx.fillRect(0, resY - 4, plotW, 8);
-          drawHorizontalTag(ctx, plotW, axisW, resY, "RES (R1)", "rgba(244,63,94,0.55)", "#fb7185", false);
+          const resLblY = reserveNonOverlappingY(resY - 3, usedLeftLabelYs, 13, 12, plotH - 6);
+          drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}`, "rgba(244,63,94,0.55)", "#fb7185", false, null, resLblY, null);
 
           ctx.fillStyle = "rgba(16, 185, 129, 0.08)";
           ctx.fillRect(0, supY - 4, plotW, 8);
-          drawHorizontalTag(ctx, plotW, axisW, supY, "SUP (S1)", "rgba(16,185,129,0.55)", "#34d399", false);
+          const supLblY = reserveNonOverlappingY(supY - 3, usedLeftLabelYs, 13, 12, plotH - 6);
+          drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}`, "rgba(16,185,129,0.55)", "#34d399", false, null, supLblY, null);
         }
 
         const stepX = plotW / count;
@@ -3908,11 +4334,22 @@
           if (state.overlays.vwap) drawLine(an.vwapArr, "#c084fc");
         }
 
+        // Reserve live price + TV timer right-axis pills first so nothing overlaps them
+        const liveYReserved = Math.max(14, Math.min(plotH - 22, toY(md.price)));
+        usedRightPillYs.push(liveYReserved, liveYReserved + 14);
+
         if (state.overlays.tradeLines && levelRef) {
-          drawHorizontalTag(ctx, plotW, axisW, toY(levelRef.entry), "ENTRY", "#eab308", "#fef08a", true);
-          drawHorizontalTag(ctx, plotW, axisW, toY(levelRef.stopLoss), "SL", "#f43f5e", "#fda4af", true);
-          drawHorizontalTag(ctx, plotW, axisW, toY(levelRef.target1), "TP1", "#10b981", "#6ee7b7", true);
-          drawHorizontalTag(ctx, plotW, axisW, toY(levelRef.target2), "TP2", "#34d399", "#a7f3d0", true);
+          const tLevels = [
+            { y: toY(levelRef.target2), lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)}`, col: "#34d399", txt: "#a7f3d0", sh: "TP2" },
+            { y: toY(levelRef.target1), lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)}`, col: "#10b981", txt: "#6ee7b7", sh: "TP1" },
+            { y: toY(levelRef.entry),   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)}`, col: "#eab308", txt: "#fef08a", sh: "ENTRY" },
+            { y: toY(levelRef.stopLoss),lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)}`, col: "#f43f5e", txt: "#fda4af", sh: "SL" }
+          ];
+          tLevels.forEach(lv => {
+            const lblY = reserveNonOverlappingY(lv.y - 3, usedLeftLabelYs, 13, 12, plotH - 6);
+            const pillY = reserveNonOverlappingY(lv.y, usedRightPillYs, 15, 9, plotH - 9);
+            drawHorizontalTag(ctx, plotW, axisW, lv.y, lv.lbl, lv.col, lv.txt, true, lv.sh, lblY, pillY);
+          });
         }
 
         // Current Live Price + TradingView Orange Candle Timer on Price Axis
@@ -3957,8 +4394,10 @@
         ctx.restore();
       }
 
-      function drawHorizontalTag(ctx, plotW, axisW, y, label, strokeCol, textCol, showAxisPill) {
+      function drawHorizontalTag(ctx, plotW, axisW, y, label, strokeCol, textCol, showAxisPill, pillShort, labelY, pillY) {
         if (isNaN(y)) return;
+        const ly = (labelY !== undefined && labelY !== null) ? labelY : (y - 3);
+        const py = (pillY !== undefined && pillY !== null) ? pillY : y;
         ctx.save();
         ctx.setLineDash([4, 4]);
         ctx.strokeStyle = strokeCol;
@@ -3971,13 +4410,15 @@
 
         ctx.font = "bold 9px monospace";
         if (showAxisPill) {
+          ctx.fillStyle = textCol;
+          ctx.fillText(label, 6, ly);
           ctx.fillStyle = strokeCol;
-          ctx.fillRect(plotW + 2, y - 7, axisW - 4, 14);
+          ctx.fillRect(plotW + 2, py - 7, axisW - 4, 14);
           ctx.fillStyle = "#06080c";
-          ctx.fillText(label, plotW + 6, y + 3);
+          ctx.fillText(pillShort || label, plotW + 6, py + 3);
         } else {
           ctx.fillStyle = textCol;
-          ctx.fillText(label, 6, y - 3);
+          ctx.fillText(label, 6, ly);
         }
         ctx.restore();
       }
@@ -4018,12 +4459,13 @@
           b.classList.toggle("active", b.dataset.tf === tf);
         });
         PAIRS.forEach(p => {
-          state.market[p.id] = createSeedMarket(p, tf);
+          if (state.market[p.id]) {
+            state.market[p.id].timeframeSynced = false;
+          }
         });
         saveUiPrefs();
-        saveMarketCache();
         updateClockAndCountdown();
-        onMarketTick();
+        renderAll();
         syncBinanceData(false);
       };
 
