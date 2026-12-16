@@ -621,8 +621,7 @@
       position: fixed;
       inset: 0;
       z-index: 60;
-      background: rgba(0, 0, 0, 0.84);
-      backdrop-filter: blur(4px);
+      background: rgba(0, 0, 0, 0.86);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -2136,7 +2135,7 @@
 
       async function fetchKlines(symbol, interval, limit = 85) {
         const dayStartMs = getIstDayStartMs(Date.now());
-        const sessionLimit = Math.max(limit, 288);
+        const sessionLimit = Math.max(limit, 140);
         const fapiSessionUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${dayStartMs}&limit=${sessionLimit}`;
         const fapiRecentUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
 
@@ -3382,16 +3381,28 @@
         if (state.isLiveFeed) {
           state.scanCycles = (state.scanCycles || 0) + 1;
         }
-        // 1. Evaluate ALL THREE modes for every pair simultaneously in background
+        // 1. Evaluate ALL THREE modes per pair with smart bar-signature memoization
+        if (!state._evalSigCache) state._evalSigCache = {};
         PAIRS.forEach(pair => {
           const md = state.market[pair.id];
-          if (!md) return;
-          const an6 = evaluatePair(pair, md, 6);
-          const an5 = evaluatePair(pair, md, 5);
-          const an3 = evaluateStaticFixedMode(pair, md);
-          state.analysesByMode[6][pair.id] = an6;
-          state.analysesByMode[5][pair.id] = an5;
-          state.analysesByMode[3][pair.id] = an3;
+          if (!md || !Array.isArray(md.candles) || !md.candles.length) return;
+          const lastC = md.candles[md.candles.length - 1];
+          const prevC = md.candles[Math.max(0, md.candles.length - 2)];
+          const sig = `${state.timeframe}|${md.isLive ? 1 : 0}|${md.candles.length}|${prevC.time}|${lastC.time}|${lastC.close}|${lastC.high}|${lastC.low}|${Math.round((lastC.volume || 0) * 10)}`;
+
+          let an6 = state.analysesByMode[6][pair.id];
+          let an5 = state.analysesByMode[5][pair.id];
+          let an3 = state.analysesByMode[3][pair.id];
+
+          if (state._evalSigCache[pair.id] !== sig || !an6 || !an5 || !an3) {
+            an6 = evaluatePair(pair, md, 6);
+            an5 = evaluatePair(pair, md, 5);
+            an3 = evaluateStaticFixedMode(pair, md);
+            state.analysesByMode[6][pair.id] = an6;
+            state.analysesByMode[5][pair.id] = an5;
+            state.analysesByMode[3][pair.id] = an3;
+            state._evalSigCache[pair.id] = sig;
+          }
           state.analyses[pair.id] = state.strictness === 6 ? an6 : (state.strictness === 5 ? an5 : an3);
         });
 
@@ -5122,7 +5133,7 @@
           hdrBadge.textContent = "MODE 3: FIXED";
         }
         saveUiPrefs();
-        onMarketTick();
+        onMarketTick(true);
       };
 
       window.setClosedFilter = function (f) {
