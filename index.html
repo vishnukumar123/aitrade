@@ -1949,20 +1949,20 @@
         saveAiPolicy();
       }
 
-      function savePermanentVault() {
+      let lastVaultPersistTs = 0;
+      function savePermanentVault(force = false) {
         try {
+          const now = Date.now();
           const serialized = JSON.stringify(state.history);
           localStorage.setItem(STORAGE_KEY, serialized);
           localStorage.setItem(COOLDOWN_KEY, JSON.stringify(state.cooldowns));
           saveUiPrefs();
-          saveMarketCache();
           saveAiPolicy();
-          saveCookieVault(serialized);
-          try {
-            sessionStorage.setItem(STORAGE_KEY, serialized);
-          } catch (e2) {}
-          window.name = "INST_VAULT:" + serialized;
-          saveIndexedDB(serialized);
+          if (force || now - lastVaultPersistTs > 15000) {
+            lastVaultPersistTs = now;
+            saveMarketCache();
+            saveIndexedDB(serialized);
+          }
         } catch (e) {}
       }
 
@@ -2254,19 +2254,25 @@
 
         await Promise.all(PAIRS.map(async (pair) => {
           const syms = [pair.symbol, ...(pair.alt || [])];
+          const prevMd = state.market[pair.id];
+          const needMtf = isManual || !prevMd || !prevMd.candles4h || (Date.now() - Number(prevMd.mtfFetchedAt || 0) > 120000);
           for (const sym of syms) {
-            const [kl, kl15, kl1h, kl4, tk, fut] = await Promise.all([
+            const [kl, tk, fut, mtfPack] = await Promise.all([
               fetchKlines(sym, state.timeframe, 85),
-              fetchKlines(sym, "15m", 40),
-              fetchKlines(sym, "1h", 36),
-              fetchKlines(sym, "4h", 32),
               fetchTicker24h(sym),
-              fetchFuturesMicrostructure(sym)
+              fetchFuturesMicrostructure(sym),
+              needMtf
+                ? Promise.all([
+                    fetchKlines(sym, "15m", 32),
+                    fetchKlines(sym, "1h", 28),
+                    fetchKlines(sym, "4h", 24)
+                  ])
+                : Promise.resolve(null)
             ]);
             if (kl && kl.length > 15) {
               connected = true;
               const last = kl[kl.length - 1];
-              const prevMd = state.market[pair.id];
+              const [kl15, kl1h, kl4] = mtfPack || [];
               state.market[pair.id] = {
                 isLive: true,
                 timeframeSynced: true,
@@ -2279,7 +2285,8 @@
                 candles15m: kl15 && kl15.length > 10 ? kl15 : (prevMd ? prevMd.candles15m : kl),
                 candles1h: kl1h && kl1h.length > 10 ? kl1h : (prevMd ? prevMd.candles1h : kl),
                 candles4h: kl4 && kl4.length > 5 ? kl4 : (prevMd ? prevMd.candles4h : kl),
-                futures: fut || (prevMd ? prevMd.futures : null)
+                futures: fut || (prevMd ? prevMd.futures : null),
+                mtfFetchedAt: mtfPack ? Date.now() : (prevMd ? prevMd.mtfFetchedAt : 0)
               };
               break;
             }
@@ -3358,7 +3365,20 @@
       // LIVE TICK — SIMULTANEOUS BACKGROUND SCANNING FOR BOTH MODES (6/7 & 5/7)
       // =========================================================================
       let lastCacheSaveTs = 0;
-      function onMarketTick() {
+      let lastTickRunTs = 0;
+      let pendingTickTimer = null;
+      function onMarketTick(forceNow = false) {
+        const now = Date.now();
+        if (!forceNow && now - lastTickRunTs < 240) {
+          if (!pendingTickTimer) {
+            pendingTickTimer = setTimeout(() => {
+              pendingTickTimer = null;
+              onMarketTick(true);
+            }, 250);
+          }
+          return;
+        }
+        lastTickRunTs = now;
         if (state.isLiveFeed) {
           state.scanCycles = (state.scanCycles || 0) + 1;
         }
@@ -3871,13 +3891,26 @@
       // =========================================================================
       // RENDERING
       // =========================================================================
+      let rafChartId = null;
+      function scheduleChartDraw() {
+        if (rafChartId) return;
+        rafChartId = requestAnimationFrame(() => {
+          rafChartId = null;
+          drawCandlestickChart();
+        });
+      }
+
       function renderAll() {
         renderPairCards();
         renderChartHeaderAndSetup();
-        renderActiveAndClosedSections();
-        renderRulesChecklist();
-        drawCandlestickChart();
-        renderVaultView();
+        if (state.activeTab === "scanner") {
+          renderRulesChecklist();
+        } else if (state.activeTab === "active" || state.activeTab === "closed") {
+          renderActiveAndClosedSections();
+        } else if (state.activeTab === "vault") {
+          renderVaultView();
+        }
+        scheduleChartDraw();
       }
 
       function renderPairCards() {
@@ -5286,7 +5319,7 @@
           fillEl.style.width = `${pct.toFixed(1)}%`;
         }
 
-        drawCandlestickChart();
+        scheduleChartDraw();
       }
 
       window.addEventListener("resize", () => {
@@ -5369,7 +5402,7 @@
       });
 
       window.addEventListener("pagehide", () => {
-        savePermanentVault();
+        savePermanentVault(true);
       });
 
       if (document.readyState === "loading") {
