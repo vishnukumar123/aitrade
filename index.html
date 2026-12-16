@@ -1287,8 +1287,8 @@
           blockedDirections: [],
           lossDnaBlacklist: [],
           profitDnaWhitelist: [],
-          minSniperScoreAPlus: 80,
-          minSniperScoreSmc: 72,
+          minSniperScoreAPlus: 72,
+          minSniperScoreSmc: 62,
           lastStrategy: "Default Baseline",
           lastReason: "System ke 5+ closed signals hone ke baad Profit/Loss + Market Behaviour se auto-tuning shuru hogi.",
           importantNow: "Abhi clean breakout candle close aur volume confirmation sabse important hai.",
@@ -1486,7 +1486,14 @@
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object") {
-              state.aiPolicy = { ...state.aiPolicy, ...parsed, blockedSessions: [] };
+              state.aiPolicy = {
+                ...state.aiPolicy,
+                ...parsed,
+                blockedSessions: [],
+                blockedDirections: [],
+                minSniperScoreAPlus: Math.min(75, Number(parsed.minSniperScoreAPlus || 72)),
+                minSniperScoreSmc: Math.min(65, Number(parsed.minSniperScoreSmc || 62))
+              };
             }
           }
           const sRaw = localStorage.getItem(SHADOW_VAULT_KEY);
@@ -1516,8 +1523,7 @@
         const sess = tr.sessionName || "";
         const dir = tr.direction || "";
 
-        // Session is NEVER blocked as a whole; only loss-making conditions/DNA are blocked
-        if (cand.blockedDirections.includes(dir)) return false;
+        // Session & Direction are NEVER blocked as a whole; only loss-making conditions/DNA in A+ are blocked
         if (vol < (1.05 + cand.bonusVolRatio)) return false;
         if (srAtr < (0.40 + cand.bonusSrAtr)) return false;
         if (stretch > cand.emaStretchCap) return false;
@@ -1836,16 +1842,7 @@
           return arr.length >= 4 && (arr.reduce((a, b) => a + b, 0) / arr.length) < -0.35;
         });
         if (weakDirs.length === 1) {
-          const c4 = clampAiPolicy({
-            ...state.aiPolicy,
-            blockedDirections: weakDirs
-          });
-          candidates.push([
-            `Paused Weak Side (${weakDirs[0]})`,
-            `Paused Side: ${weakDirs[0]}`,
-            `${weakDirs[0]} trades mein lagatar negative P&L aaya`,
-            c4
-          ]);
+          flags.push(`${weakDirs[0]} side mein pichhle trades weak rahe — A+ mode mein extra confirmation active (SMC mode open hai).`);
         }
 
         // Also test relaxing slightly if market is CLEAN TRENDING and net P&L is strong, so AI doesn't over-tighten forever
@@ -2582,7 +2579,9 @@
         // 7. S/R Room Check (Incorporates both Trade Behaviour AI + Live Market Behaviour dynamic bonus)
         const aiPol = state.aiPolicy || {};
         const mb = state.marketBehaviour || {};
-        const minSrAtr = (isAPlus ? 0.65 : 0.35) + Number(aiPol.bonusSrAtr || 0) + Number(mb.dynamicSrBonus || 0);
+        const minSrAtr = isAPlus
+          ? (0.55 + Math.min(0.20, Number(aiPol.bonusSrAtr || 0)) + Math.min(0.10, Number(mb.dynamicSrBonus || 0)))
+          : 0.32;
         const srRoomClear = isLong ? (distToRes >= atr * minSrAtr) : (distToSup >= atr * minSrAtr);
 
         // 8. VWAP / Trend / Pullback / Momentum Checks
@@ -2842,23 +2841,29 @@
           if (item.code === "CHOPPY_MKT" && mb.regime && (mb.regime.includes("CHOP") || mb.regime.includes("TRAP"))) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
         }
 
-        // Dynamic Volume Gate (Trade AI + Market Behaviour AI)
-        const minVolNeeded = (isAPlus ? 1.30 : 1.00) + Number(aiPol.bonusVolRatio || 0) + Number(mb.dynamicVolBonus || 0);
-        // Session blocking disabled: valid high-quality setups can trigger in active sessions while bad situations are blocked by Loss-DNA
-        const aiBlockedSess = false;
-        const aiBlockedDir = Array.isArray(aiPol.blockedDirections) && aiPol.blockedDirections.includes(direction);
-        const minSniperReq = isAPlus ? Number(aiPol.minSniperScoreAPlus || 80) : Number(aiPol.minSniperScoreSmc || 72);
+        // === MODE-SPECIFIC CALIBRATION ===
+        // Balanced SMC [5/7]: Self-learning ON, Hard-Blocking OFF | A+ High-Win [6/7]: Selective Sniper Gate [72+] + Loss-DNA Blocker ON
+        const aiVolAddon = isAPlus ? Math.min(0.22, Number(aiPol.bonusVolRatio || 0)) : 0;
+        const mktVolAddon = isAPlus ? Math.min(0.12, Number(mb.dynamicVolBonus || 0)) : 0;
+        const minVolNeeded = (isAPlus ? 1.15 : 0.95) + aiVolAddon + mktVolAddon;
+
+        const minSniperReq = isAPlus ? Number(aiPol.minSniperScoreAPlus || 72) : Number(aiPol.minSniperScoreSmc || 62);
+        const effectiveLossDnaBlock = isAPlus ? lossDnaBlockedReason : "";
+        const effMinWinProb = isAPlus ? Math.min(76, 70 + Math.min(6, Number(aiPol.bonusWinProb || 0))) : 60;
+
+        // Profit-DNA Whitelist bonus in SMC mode acts as priority booster (never blocks)
+        const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
+        const effectiveSniperScore = Math.min(100, sniperScore + smcPriorityBoost);
 
         const highProfitQuality = isAPlus
-          ? (maxVolRatio >= minVolNeeded && srRoomClear && !isOverextended && doubleConfirmState === "CONFIRMED" && strictVwapCross && mtf1hAligned && oiCvdAligned && (sweptLow || sweptHigh || bullFvg || bearFvg))
-          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && oiCvdAligned);
+          ? (maxVolRatio >= minVolNeeded && srRoomClear && !isOverextended && doubleConfirmState === "CONFIRMED" && strictVwapCross && (mtf1hAligned || mtf15Aligned) && oiCvdAligned)
+          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose);
 
         const techSetupReady = (
-          !aiBlockedDir &&
-          !lossDnaBlockedReason &&
-          sniperScore >= minSniperReq &&
+          !effectiveLossDnaBlock &&
+          effectiveSniperScore >= minSniperReq &&
           score >= modeStrictness &&
-          winProb >= Math.min(minWinProb, 70) &&
+          winProb >= effMinWinProb &&
           holdsFollowThrough &&
           !fakeBreakoutDetected &&
           !slHuntingActive &&
@@ -2873,10 +2878,8 @@
         const isConfirmed = (
           !isWeekend &&
           isPrimeSession &&
-          !aiBlockedSess &&
           highProfitQuality &&
           techSetupReady &&
-          winProb >= minWinProb &&
           hasRealMovement &&
           strictVwapCross
         );
@@ -4031,7 +4034,7 @@
             const wl = Array.isArray(p.profitDnaWhitelist) ? p.profitDnaWhitelist : [];
             const blTxt = bl.length ? bl.map(x => `${x.label} (${x.avgNet}%)`).join(" • ") : "None yet (learning)";
             const wlTxt = wl.length ? wl.map(x => `${x.label} (+${x.avgNet}%)`).join(" • ") : "MTF + High Vol + CVD";
-            aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 80}+ / SMC ${p.minSniperScoreSmc || 72}+ • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
+            aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 72}+ (Hard-Block ON) / SMC ${p.minSniperScoreSmc || 62}+ (Self-Learn ON, Block OFF) • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
           }
         }
 
@@ -4060,8 +4063,8 @@
           blockedDirections: [],
           lossDnaBlacklist: [],
           profitDnaWhitelist: [],
-          minSniperScoreAPlus: 80,
-          minSniperScoreSmc: 72,
+          minSniperScoreAPlus: 72,
+          minSniperScoreSmc: 62,
           lastStrategy: "Default Baseline",
           lastReason: "AI filters default baseline par reset kar diye gaye.",
           flags: [],
