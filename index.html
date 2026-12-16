@@ -2320,19 +2320,52 @@
         }
       }
 
+      function mergeLiveBarIntoMarket(pair, bar, isWsTick = false) {
+        const md = state.market[pair.id];
+        if (!md || !bar || !bar.close || isNaN(bar.close) || bar.close <= 0) return false;
+        const arr = md.candles;
+        if (!Array.isArray(arr) || !arr.length) return false;
+        const lastBar = arr[arr.length - 1];
+
+        // Ignore out-of-order old timestamps or impossible glitch spikes
+        if (bar.time < lastBar.time) return false;
+        if (lastBar.close > 0 && Math.abs(bar.close - lastBar.close) / lastBar.close > 0.12) return false;
+
+        md.isLive = true;
+        md.timeframeSynced = true;
+        state.isLiveFeed = true;
+        md.price = bar.close;
+        md.lastLiveTickTs = Date.now();
+        if (isWsTick) {
+          md.lastWsTickTs = Date.now();
+          state.lastWsTickTs = Date.now();
+        }
+        if (bar.high > md.high24h) md.high24h = bar.high;
+        if (bar.low < md.low24h) md.low24h = bar.low;
+
+        if (lastBar.time === bar.time) {
+          arr[arr.length - 1] = bar;
+        } else {
+          arr.push(bar);
+          if (arr.length > 360) arr.shift();
+        }
+        return true;
+      }
+
       function attachKlineSocket(url, feedSource, keyProp) {
         const ws = new WebSocket(url);
         state[keyProp] = ws;
         ws.onmessage = (ev) => {
           try {
             const payload = JSON.parse(ev.data);
-            if (!payload || !payload.data || !payload.data.k) return;
-            const k = payload.data.k;
-            const pair = PAIRS.find(p => p.symbol === k.s);
+            const dataObj = payload && (payload.data || payload);
+            if (!dataObj || !dataObj.k) return;
+            const k = dataObj.k;
+            const sym = String(k.s || dataObj.s || "").toUpperCase();
+            const pair = PAIRS.find(p => p.symbol === sym);
             if (!pair || !state.market[pair.id]) return;
 
             const md = state.market[pair.id];
-            // Only accept ticks from the SAME feed (Futures or Spot) that built this coin's candles
             if (md.feedSource && md.feedSource !== feedSource) return;
 
             const wsVol = parseFloat(k.v) || 0;
@@ -2348,32 +2381,19 @@
               takerBuyVol: wsBuyVol,
               delta: wsBuyVol - (wsVol - wsBuyVol)
             };
-            if (!bar.close || isNaN(bar.close) || bar.close <= 0) return;
-
-            const arr = md.candles;
-            if (!Array.isArray(arr) || !arr.length) return;
-            const lastBar = arr[arr.length - 1];
-
-            // Ignore out-of-order old timestamps or impossible glitch spikes
-            if (bar.time < lastBar.time) return;
-            if (lastBar.close > 0 && Math.abs(bar.close - lastBar.close) / lastBar.close > 0.12) return;
-
-            md.isLive = true;
-            md.timeframeSynced = true;
-            state.isLiveFeed = true;
-            md.price = bar.close;
-            if (bar.high > md.high24h) md.high24h = bar.high;
-            if (bar.low < md.low24h) md.low24h = bar.low;
-
-            if (lastBar.time === bar.time) {
-              arr[arr.length - 1] = bar;
-            } else {
-              arr.push(bar);
-              if (arr.length > 360) arr.shift();
+            if (mergeLiveBarIntoMarket(pair, bar, true)) {
+              onMarketTick();
             }
-
-            onMarketTick();
           } catch (err) {}
+        };
+        ws.onerror = () => {
+          try { ws.close(); } catch (e) {}
+        };
+        ws.onclose = () => {
+          if (state[keyProp] === ws) {
+            state[keyProp] = null;
+            state._wsSig = "";
+          }
         };
       }
 
@@ -2386,7 +2406,7 @@
           const fOpen = !fapiPairs.length || (state.ws && state.ws.readyState <= 1);
           const sOpen = !spotPairs.length || (state.wsSpot && state.wsSpot.readyState <= 1);
           if (!forceReconnect && state._wsSig === sig && fOpen && sOpen) {
-            return; // Already connected to the exact right streams — no unnecessary reset!
+            return;
           }
           state._wsSig = sig;
 
@@ -2402,6 +2422,77 @@
             attachKlineSocket(`wss://stream.binance.com:9443/stream?streams=${sStreams}`, "spot", "wsSpot");
           }
         } catch (e) {}
+      }
+
+      // Lightweight Live-Candle Watchdog: if WebSocket is blocked/silent on mobile ISP (>3s without tick),
+      // fetch ONLY the latest 2 candles (~250 bytes) from the exact same Futures/Spot feed so candles move smoothly live!
+      let livePollInFlight = false;
+      let bgPollIdx = 0;
+      async function fetchLatest2Bars(symbol, interval, feedSource) {
+        const urls = feedSource === "spot"
+          ? [
+              `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=2`,
+              `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=2`
+            ]
+          : [
+              `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=2`,
+              `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=2`
+            ];
+        for (const url of urls) {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) continue;
+            const raw = await res.json();
+            if (Array.isArray(raw) && raw.length >= 1) {
+              return mapBinanceKlineRows(raw);
+            }
+          } catch (e) {}
+        }
+        return null;
+      }
+
+      async function pollLiveCandlesIfWsSilent() {
+        if (document.visibilityState === "hidden" || livePollInFlight || !state.isLiveFeed) return;
+        const now = Date.now();
+        const selPair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+        const selMd = state.market[selPair.id];
+        if (!selMd || !selMd.isLive) return;
+
+        // If WebSocket is actively ticking this pair, do nothing!
+        if (selMd.lastWsTickTs && (now - selMd.lastWsTickTs) < 3200) return;
+
+        livePollInFlight = true;
+        try {
+          // Always poll selected pair + 1 rotating background pair to keep all 4 coins fresh with minimal traffic
+          const otherPairs = PAIRS.filter(p => p.id !== selPair.id);
+          const bgPair = otherPairs.length ? otherPairs[bgPollIdx % otherPairs.length] : null;
+          bgPollIdx = (bgPollIdx + 1) % Math.max(1, otherPairs.length);
+
+          const targets = [selPair];
+          if (bgPair && state.market[bgPair.id] && (!state.market[bgPair.id].lastWsTickTs || (now - state.market[bgPair.id].lastWsTickTs) >= 3200)) {
+            targets.push(bgPair);
+          }
+
+          let anyUpdated = false;
+          await Promise.all(targets.map(async (pair) => {
+            const md = state.market[pair.id];
+            if (!md) return;
+            const bars = await fetchLatest2Bars(pair.symbol, state.timeframe, md.feedSource || "fapi");
+            if (bars && bars.length) {
+              for (let i = 0; i < bars.length; i++) {
+                if (mergeLiveBarIntoMarket(pair, bars[i], false)) {
+                  anyUpdated = true;
+                }
+              }
+            }
+          }));
+
+          if (anyUpdated) {
+            onMarketTick(true);
+          }
+        } catch (e) {} finally {
+          livePollInFlight = false;
+        }
       }
 
       function tickSimulator() {
@@ -5433,6 +5524,7 @@
           onMarketTick();
 
           setInterval(updateClockAndCountdown, 1000);
+          setInterval(pollLiveCandlesIfWsSilent, 2000);
           setInterval(tickSimulator, 1800);
           setInterval(() => syncBinanceData(false), 30000);
 
