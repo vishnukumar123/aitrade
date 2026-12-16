@@ -72,25 +72,26 @@
       padding: 10px;
     }
 
-    /* 1. SABSE TOP PAR ALAG-ALAG MODE SECTION PAGES */
+    /* 1. SABSE TOP PAR ALAG-ALAG MODE SECTION PAGES (3 MODES) */
     .top-mode-pages {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
     }
 
     .mode-page-tab {
       background: var(--bg-card);
       border: 1.5px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 11px;
+      border-radius: 13px;
+      padding: 9px 8px;
       text-align: left;
       cursor: pointer;
       transition: all 0.16s ease;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 4px;
+      gap: 3px;
+      min-width: 0;
     }
 
     .mode-page-tab.active-gold {
@@ -105,23 +106,31 @@
       box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
     }
 
+    .mode-page-tab.active-purple {
+      background: linear-gradient(155deg, rgba(192, 132, 252, 0.20), rgba(14, 19, 28, 0.98));
+      border-color: var(--purple);
+      box-shadow: 0 0 0 1px rgba(192, 132, 252, 0.28);
+    }
+
     .mp-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
+      gap: 3px;
+      flex-wrap: wrap;
     }
 
     .mp-title {
-      font-size: 12.5px;
+      font-size: 11px;
       font-weight: 900;
       color: #ffffff;
+      line-height: 1.2;
     }
 
     .mp-sub {
-      font-size: 10.5px;
+      font-size: 9.5px;
       color: var(--muted);
-      line-height: 1.3;
+      line-height: 1.25;
     }
 
     /* 2. ULTRA-CLEAN HEADER (NO BG/POPUP/SOUND/TEST BUTTONS) */
@@ -671,24 +680,33 @@
 <body>
   <div class="app-wrap">
 
-    <!-- 1. SABSE TOP PAR ALAG-ALAG SECTION PAGE: A+ HIGH-WIN (6/7) vs BALANCED SMC (5/7) -->
+    <!-- 1. SABSE TOP PAR ALAG-ALAG SECTION PAGE: A+ HIGH-WIN vs BALANCED SMC vs FIXED S/R-BB-RSI-ATR -->
     <section class="top-mode-pages" aria-label="Strategy Section Pages">
       <button id="modePage6" class="mode-page-tab active-gold" onclick="setStrictness(6)">
         <div class="mp-top">
-          <span class="mp-title">A+ High-Win (6/7)</span>
-          <span id="mpBadge6" class="badge b-amber mono">OPEN</span>
+          <span class="mp-title">A+ High-Win</span>
+          <span id="mpBadge6" class="badge b-amber mono" style="padding:2px 5px; font-size:9px;">OPEN</span>
         </div>
-        <div class="mp-sub">Double Confirm (5m Wait + Reversal Guard) • 1:2 / 1:3.8 RR</div>
-        <div id="mpBgStatus6" class="mono" style="font-size:9.5px; color:#fcd34d; font-weight:800; margin-top:2px;">● BG SCAN ACTIVE</div>
+        <div class="mp-sub">80% Target • Self-Tune • 5m Guard</div>
+        <div id="mpBgStatus6" class="mono" style="font-size:9px; color:#fcd34d; font-weight:800; margin-top:2px;">● BG SCAN</div>
       </button>
 
       <button id="modePage5" class="mode-page-tab" onclick="setStrictness(5)">
         <div class="mp-top">
-          <span class="mp-title">Balanced SMC (5/7)</span>
-          <span id="mpBadge5" class="badge b-gray mono">PAGE 2</span>
+          <span class="mp-title">Balanced SMC</span>
+          <span id="mpBadge5" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">P2</span>
         </div>
-        <div class="mp-sub">Breakout Close + S/R + VWAP • Fakeout Protected</div>
-        <div id="mpBgStatus5" class="mono" style="font-size:9.5px; color:#7dd3fc; font-weight:800; margin-top:2px;">● BG SCAN ACTIVE</div>
+        <div class="mp-sub">Breakout + S/R + VWAP • No Block</div>
+        <div id="mpBgStatus5" class="mono" style="font-size:9px; color:#7dd3fc; font-weight:800; margin-top:2px;">● BG SCAN</div>
+      </button>
+
+      <button id="modePage3" class="mode-page-tab" onclick="setStrictness(3)">
+        <div class="mp-top">
+          <span class="mp-title">Fixed S/R-BB-RSI</span>
+          <span id="mpBadge3" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">P3</span>
+        </div>
+        <div class="mp-sub">Static • No Update • ATR Target</div>
+        <div id="mpBgStatus3" class="mono" style="font-size:9px; color:#d8b4fe; font-weight:800; margin-top:2px;">● FIXED SCAN</div>
       </button>
     </section>
 
@@ -755,7 +773,10 @@
           <button id="ovLevels" class="ov-p on-green mono" onclick="toggleOverlay('levels')">S/R Zones</button>
           <button id="ovTradeLines" class="ov-p on-green mono" onclick="toggleOverlay('tradeLines')">SL/TP</button>
         </div>
-        <button class="btn mono" style="padding:4px 8px; font-size:10px;" onclick="syncBinanceData(true)">↻ Sync</button>
+        <div style="display:flex; align-items:center; gap:5px;">
+          <span id="liveVwapValBadge" class="badge b-gray mono" style="color:#d8b4fe; border-color:rgba(192,132,252,0.4);">VWAP: $--</span>
+          <button class="btn mono" style="padding:4px 8px; font-size:10px;" onclick="syncBinanceData(true)">↻ Sync</button>
+        </div>
       </div>
 
       <!-- Candlestick Chart with Support/Resistance & TradingView Price-Axis Timer -->
@@ -1068,9 +1089,12 @@
         </div>
         <button class="btn" style="padding:5px 9px;" onclick="closeSignalModal()">✕</button>
       </div>
-      <div id="smModeStrip" style="margin-bottom:8px; padding:6px 9px; border-radius:9px; font-size:11px; font-weight:900; display:flex; justify-content:space-between; align-items:center; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fcd34d;">
-        <span id="smModeName">🏆 MODE: A+ HIGH-WIN (6/7)</span>
-        <span id="smConfirmTag" class="mono" style="font-size:10px;">DOUBLE CONFIRMED</span>
+      <div id="smModeStrip" style="margin-bottom:8px; padding:7px 10px; border-radius:10px; font-size:11px; font-weight:900; display:flex; flex-direction:column; gap:2px; background:rgba(245,158,11,0.16); border:1.5px solid rgba(245,158,11,0.55); color:#fcd34d;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span id="smModeName">🏆 MODE 1: A+ HIGH-WIN</span>
+          <span id="smConfirmTag" class="mono" style="font-size:9.5px; padding:2px 6px; border-radius:6px; background:rgba(0,0,0,0.35);">SELF-TUNING</span>
+        </div>
+        <div id="smModeSub" class="mono" style="font-size:9.5px; opacity:0.9; font-weight:700;">80% Win-Rate Target • 5m Double Confirmation</div>
       </div>
 
       <div id="smBanner" class="verdict-box buy"></div>
@@ -1248,7 +1272,7 @@
       const state = {
         selectedPairId: "ETHUSD",
         timeframe: "5m",
-        strictness: 6, // 6 = A+ High-Win (6/7), 5 = Balanced SMC (5/7)
+        strictness: 6, // 6 = A+ High-Win, 5 = Balanced SMC, 3 = Static Fixed S/R+Vol+BB+RSI+ATR
         activeTab: "scanner",
         closedFilter: "all",
         bgAlert: true,
@@ -1266,7 +1290,7 @@
         scanCycles: 0,
         market: {},
         analyses: {},
-        analysesByMode: { 6: {}, 5: {} },
+        analysesByMode: { 6: {}, 5: {}, 3: {} },
         history: [],
         shadowHistory: [],
         cooldowns: {},
@@ -1297,6 +1321,8 @@
           profitDnaWhitelist: [],
           minSniperScoreAPlus: 72,
           minSniperScoreSmc: 62,
+          targetWinRatePct: 80,
+          currentWinRatePct: 0,
           lastStrategy: "Default Baseline",
           lastReason: "System ke 5+ closed signals hone ke baad Profit/Loss + Market Behaviour se auto-tuning shuru hogi.",
           importantNow: "Abhi clean breakout candle close aur volume confirmation sabse important hai.",
@@ -1409,7 +1435,7 @@
           if (["1m", "5m", "15m", "1h"].includes(p.timeframe)) {
             state.timeframe = p.timeframe;
           }
-          if (p.strictness === 5 || p.strictness === 6) {
+          if (p.strictness === 3 || p.strictness === 5 || p.strictness === 6) {
             state.strictness = p.strictness;
           }
           if (["scanner", "active", "closed", "vault"].includes(p.activeTab)) {
@@ -1760,10 +1786,11 @@
           const avgNet = arr.reduce((a, b) => a + b, 0) / arr.length;
           const wr = wins / arr.length;
           if (avgNet < -0.15 && wr < 0.45 && ["LOW_VOL", "TIGHT_SR", "EMA_CHASE", "CVD_MISALIGN", "MTF_MISALIGN", "CHOPPY_MKT"].includes(code)) {
-            blacklist.push({ code, label: dnaBuckets[code].label, avgNet: Number(avgNet.toFixed(2)), count: arr.length });
+            blacklist.push({ code, label: dnaBuckets[code].label, avgNet: Number(avgNet.toFixed(2)), wrPct: Math.round(wr * 100), count: arr.length });
           }
-          if (avgNet > 0.25 && wr >= 0.55 && ["HIGH_VOL_CLEAN", "FULL_MTF_CVD", "LNY_OVERLAP"].includes(code)) {
-            whitelist.push({ code, label: dnaBuckets[code].label, avgNet: Number(avgNet.toFixed(2)), count: arr.length });
+          // 80/20 Benchmark: Only setups achieving >= 80% win rate & positive net P&L earn Profit-DNA Priority status
+          if (avgNet > 0.20 && wr >= 0.80 && ["HIGH_VOL_CLEAN", "FULL_MTF_CVD", "LNY_OVERLAP"].includes(code)) {
+            whitelist.push({ code, label: dnaBuckets[code].label, avgNet: Number(avgNet.toFixed(2)), wrPct: Math.round(wr * 100), count: arr.length });
           }
         });
 
@@ -1800,43 +1827,50 @@
         }
 
         const baseKept = closed.filter(t => passesCandidatePolicy(t, state.aiPolicy));
+        const baseWins = baseKept.filter(t => (Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT) > 0).length;
+        const baseWr = baseKept.length ? Math.round((baseWins / baseKept.length) * 100) : Math.round((closed.filter(t => (Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT) > 0).length / closed.length) * 100);
         const baseExp = baseKept.length
           ? baseKept.reduce((a, b) => a + Number(b.pnlPct || 0), 0) / baseKept.length
           : avgExp;
+
+        state.aiPolicy.targetWinRatePct = 80;
+        state.aiPolicy.currentWinRatePct = baseWr;
 
         const oldVol = Number(state.aiPolicy.bonusVolRatio || 0);
         const oldSr = Number(state.aiPolicy.bonusSrAtr || 0);
         const oldProb = Number(state.aiPolicy.bonusWinProb || 0);
         const oldStretch = Number(state.aiPolicy.emaStretchCap || 2.1);
+        const oldSniperA = Number(state.aiPolicy.minSniperScoreAPlus || 72);
 
         const candidates = [];
 
         const c1 = clampAiPolicy({
           ...state.aiPolicy,
-          bonusVolRatio: oldVol + 0.15,
-          bonusSrAtr: oldSr + 0.12,
-          bonusWinProb: oldProb + 2
+          bonusVolRatio: oldVol + 0.12,
+          bonusSrAtr: oldSr + 0.10,
+          bonusWinProb: oldProb + 2,
+          minSniperScoreAPlus: Math.min(78, oldSniperA + 2)
         });
         candidates.push([
-          "Tighter Volume + S/R + Win%",
-          `Min Vol +${oldVol.toFixed(2)}→+${c1.bonusVolRatio.toFixed(2)}x | S/R +${oldSr.toFixed(2)}→+${c1.bonusSrAtr.toFixed(2)} ATR`,
-          `Low-vol/tight-S/R trades ka loss hatane se P&L improve hua`,
+          "Win-Rate Boost: Vol + S/R + Sniper",
+          `Sniper A+ ${oldSniperA}→${c1.minSniperScoreAPlus} | Vol +${c1.bonusVolRatio.toFixed(2)}x | S/R +${c1.bonusSrAtr.toFixed(2)} ATR`,
+          `80% Win-Rate target ke liye low-vol aur tight-S/R losses filter kiye`,
           c1
         ]);
 
         const c2 = clampAiPolicy({
           ...state.aiPolicy,
-          emaStretchCap: oldStretch - 0.20,
-          bonusWinProb: oldProb + 3
+          emaStretchCap: oldStretch - 0.18,
+          bonusWinProb: oldProb + 2,
+          minSniperScoreAPlus: Math.min(78, oldSniperA + 2)
         });
         candidates.push([
-          "Anti-Chase EMA + Higher Win%",
-          `EMA Stretch Cap: ${oldStretch.toFixed(2)}→${c2.emaStretchCap.toFixed(2)} ATR | Win Floor +${c2.bonusWinProb}%`,
-          `EMA se door chase entries mein SL hit zyada the`,
+          "Win-Rate Boost: Anti-Chase + Sniper",
+          `EMA Cap ${oldStretch.toFixed(2)}→${c2.emaStretchCap.toFixed(2)} ATR | Sniper A+ ${oldSniperA}→${c2.minSniperScoreAPlus}`,
+          `EMA se door chase entries mein SL hit hatakar Win-Rate badhaya`,
           c2
         ]);
 
-        // Instead of blocking an entire session, record which session had weak P&L so Loss-DNA blocks the bad situation inside that session
         const weakSessions = Object.keys(sessStats).filter(s => {
           const arr = sessStats[s];
           return arr.length >= 3 && (arr.reduce((a, b) => a + b, 0) / arr.length) < -0.25;
@@ -1853,39 +1887,46 @@
           flags.push(`${weakDirs[0]} side mein pichhle trades weak rahe — A+ mode mein extra confirmation active (SMC mode open hai).`);
         }
 
-        // Also test relaxing slightly if market is CLEAN TRENDING and net P&L is strong, so AI doesn't over-tighten forever
-        if (mb.regime === "CLEAN TRENDING" && avgExp > 0.35 && (oldVol > 0.15 || oldProb > 3)) {
+        // If Win-Rate is already >= 80% in Clean Trending market and filters are tight, gently calibrate so A+ keeps giving good setups
+        if (baseWr >= 80 && mb.regime === "CLEAN TRENDING" && (oldVol > 0.12 || oldSniperA > 74)) {
           const cRelax = clampAiPolicy({
             ...state.aiPolicy,
-            bonusVolRatio: Math.max(0, oldVol - 0.10),
-            bonusWinProb: Math.max(0, oldProb - 2)
+            bonusVolRatio: Math.max(0, oldVol - 0.08),
+            minSniperScoreAPlus: Math.max(72, oldSniperA - 2)
           });
           candidates.push([
-            "Trending Market Calibration",
-            `Min Vol +${oldVol.toFixed(2)}→+${cRelax.bonusVolRatio.toFixed(2)}x (Clean Trend)`,
-            `Market clean trending hai aur P&L positive (+${avgExp.toFixed(2)}%/trade)`,
+            "80%+ Win-Rate Achieved — Flow Calibration",
+            `Sniper A+ ${oldSniperA}→${cRelax.minSniperScoreAPlus} (80%+ WR Maintained)`,
+            `Win-Rate ${baseWr}% (>=80% goal) achieve hone par clean trend flow maintain kiya`,
             cRelax
           ]);
         }
 
         let best = null;
+        let bestWr = baseWr;
         let bestExp = baseExp;
-        const minKept = Math.max(3, Math.ceil(closed.length * 0.35));
+        const minKept = Math.max(3, Math.ceil(closed.length * 0.30));
 
         candidates.forEach(([label, diffText, whyText, cand]) => {
           const kept = closed.filter(t => passesCandidatePolicy(t, cand));
           if (kept.length < minKept) return;
+          const wins = kept.filter(t => (Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT) > 0).length;
+          const wr = Math.round((wins / kept.length) * 100);
           const exp = kept.reduce((a, b) => a + Number(b.pnlPct || 0), 0) / kept.length;
-          if (exp > bestExp + 0.08) {
+          // Prioritize higher Win-Rate toward 80% goal while keeping positive expectancy
+          if ((wr >= bestWr + 3 && exp >= baseExp - 0.05) || (wr >= bestWr && exp > bestExp + 0.08)) {
+            bestWr = wr;
             bestExp = exp;
-            best = { label, diffText, whyText, cand };
+            best = { label, diffText, whyText, cand, wr };
           }
         });
 
         if (best) {
-          const impactTxt = `Avg P&L/Trade: ${baseExp >= 0 ? "+" : ""}${baseExp.toFixed(2)}% → +${bestExp.toFixed(2)}%`;
+          const impactTxt = `Win-Rate: ${baseWr}% → ${best.wr}% (Goal: 80%) | Avg P&L: ${baseExp >= 0 ? "+" : ""}${baseExp.toFixed(2)}% → +${bestExp.toFixed(2)}%`;
           state.aiPolicy = {
             ...best.cand,
+            targetWinRatePct: 80,
+            currentWinRatePct: best.wr,
             improvementLog: state.aiPolicy.improvementLog,
             importantNow: state.aiPolicy.importantNow,
             netPnlPct: state.aiPolicy.netPnlPct,
@@ -1894,15 +1935,15 @@
             maxDrawdownPct: state.aiPolicy.maxDrawdownPct,
             flags: state.aiPolicy.flags,
             lastStrategy: best.label,
-            lastReason: `P&L Upgrade (${best.label}): ${impactTxt} • Karan: ${best.whyText}`,
+            lastReason: `Win-Rate Upgrade (${best.label}): ${impactTxt} • Karan: ${best.whyText}`,
             adaptCount: Number(state.aiPolicy.adaptCount || 0) + 1
           };
           recordAiImprovement(best.diffText, best.whyText, impactTxt);
-          if (!silent) showToast(`🧠 AI Upgraded: ${best.label}`);
+          if (!silent) showToast(`🎯 Win-Rate AI Upgraded: ${baseWr}% → ${best.wr}%`);
         } else {
           state.aiPolicy.lastReason = flags.length
-            ? `${flags[0]} (Net P&L: ${sumPnl >= 0 ? "+" : ""}${sumPnl.toFixed(2)}%, PF: ${pf.toFixed(2)})`
-            : `P&L Calibrated (${closed.length} trades • Net ${sumPnl >= 0 ? "+" : ""}${sumPnl.toFixed(2)}% • Avg ${avgExp >= 0 ? "+" : ""}${avgExp.toFixed(2)}%/trade)`;
+            ? `${flags[0]} (Win-Rate: ${baseWr}% / 80% Goal • Net P&L: ${sumPnl >= 0 ? "+" : ""}${sumPnl.toFixed(2)}%)`
+            : `Win-Rate Goal: ${baseWr}% / 80% Target (${closed.length} trades • Net ${sumPnl >= 0 ? "+" : ""}${sumPnl.toFixed(2)}% • PF ${pf.toFixed(2)})`;
         }
 
         saveAiPolicy();
@@ -2068,9 +2109,59 @@
         }
       }
 
+      function getIstDayStartMs(nowMs = Date.now()) {
+        // 00:00 IST == 18:30 UTC of previous day (matches India IST session day)
+        const offsetMs = 5.5 * 3600 * 1000;
+        const istDayMs = Math.floor((nowMs + offsetMs) / 86400000) * 86400000;
+        return istDayMs - offsetMs;
+      }
+
+      function mapBinanceKlineRows(raw) {
+        return raw.map(k => {
+          const vol = parseFloat(k[5]) || 0;
+          const takerBuy = parseFloat(k[9]);
+          const buyVol = isNaN(takerBuy) ? vol * 0.5 : takerBuy;
+          return {
+            time: Number(k[0]),
+            open: parseFloat(k[1]),
+            high: parseFloat(k[2]),
+            low: parseFloat(k[3]),
+            close: parseFloat(k[4]),
+            volume: vol,
+            takerBuyVol: buyVol,
+            delta: buyVol - (vol - buyVol)
+          };
+        });
+      }
+
       async function fetchKlines(symbol, interval, limit = 85) {
+        const dayStartMs = getIstDayStartMs(Date.now());
+        const sessionLimit = Math.max(limit, 288);
+        const fapiSessionUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${dayStartMs}&limit=${sessionLimit}`;
+        const fapiRecentUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+
+        try {
+          const fRes = await fetch(fapiSessionUrl);
+          if (fRes.ok) {
+            const fRaw = await fRes.json();
+            if (Array.isArray(fRaw) && fRaw.length >= 12) {
+              return mapBinanceKlineRows(fRaw);
+            }
+          }
+        } catch (e) {}
+
+        try {
+          const fRecentRes = await fetch(fapiRecentUrl);
+          if (fRecentRes.ok) {
+            const fRecentRaw = await fRecentRes.json();
+            if (Array.isArray(fRecentRaw) && fRecentRaw.length > 10) {
+              return mapBinanceKlineRows(fRecentRaw);
+            }
+          }
+        } catch (e) {}
+
         const endpoints = [
-          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&startTime=${dayStartMs}&limit=${sessionLimit}`,
           `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
         ];
         for (const url of endpoints) {
@@ -2079,21 +2170,7 @@
             if (!res.ok) continue;
             const raw = await res.json();
             if (Array.isArray(raw) && raw.length > 10) {
-              return raw.map(k => {
-                const vol = parseFloat(k[5]) || 0;
-                const takerBuy = parseFloat(k[9]);
-                const buyVol = isNaN(takerBuy) ? vol * 0.5 : takerBuy;
-                return {
-                  time: Number(k[0]),
-                  open: parseFloat(k[1]),
-                  high: parseFloat(k[2]),
-                  low: parseFloat(k[3]),
-                  close: parseFloat(k[4]),
-                  volume: vol,
-                  takerBuyVol: buyVol,
-                  delta: buyVol - (vol - buyVol)
-                };
-              });
+              return mapBinanceKlineRows(raw);
             }
           } catch (e) {}
         }
@@ -2402,6 +2479,284 @@
         if (avgLoss === 0) return 100;
         const rs = avgGain / avgLoss;
         return 100 - (100 / (1 + rs));
+      }
+
+      function calcBollinger(closes, period = 20, mult = 2) {
+        const len = closes.length;
+        const middle = [];
+        const upper = [];
+        const lower = [];
+        for (let i = 0; i < len; i++) {
+          const start = Math.max(0, i - period + 1);
+          const slice = closes.slice(start, i + 1);
+          const mean = slice.reduce((a, b) => a + b, 0) / slice.length;
+          const variance = slice.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / slice.length;
+          const sd = Math.sqrt(variance);
+          middle.push(mean);
+          upper.push(mean + mult * sd);
+          lower.push(mean - mult * sd);
+        }
+        return { middle, upper, lower };
+      }
+
+      // MODE 3: Pure Static Fixed Mode (NO self-update, NO benchmark, uses S/R + Volume + Bollinger Bands + RSI + ATR Targets)
+      function evaluateStaticFixedMode(pair, md) {
+        const modeLabel = "Fixed S/R-BB-RSI (Static)";
+        const modeShort = "FIXED M3";
+
+        const candles = md.candles;
+        const len = candles.length;
+        const liveBar = candles[len - 1];
+        const closedBars = len >= 12 ? candles.slice(0, -1) : candles;
+        const cLen = closedBars.length;
+        const curr = closedBars[cLen - 1];
+
+        const allCloses = candles.map(c => c.close);
+        const chartEma9 = calcEMA(allCloses, 9);
+        const chartEma20 = calcEMA(allCloses, 20);
+        const chartVwap = calcVWAP(candles);
+
+        const closes = closedBars.map(c => c.close);
+        const bbAll = calcBollinger(allCloses, 20, 2);
+        const bbClosed = calcBollinger(closes, 20, 2);
+        const atr = calcATR(closedBars, 14);
+        const rsi = calcRSI(closes, 14);
+
+        const cBbUpper = bbClosed.upper[cLen - 1];
+        const cBbMid = bbClosed.middle[cLen - 1];
+        const cBbLower = bbClosed.lower[cLen - 1];
+
+        const entry = liveBar.close;
+        const { resistance, support } = detectSupportResistance(closedBars, entry, atr);
+        const distToRes = Math.max(0, resistance - entry);
+        const distToSup = Math.max(0, entry - support);
+        const resDistPct = ((distToRes / entry) * 100).toFixed(2);
+        const supDistPct = ((distToSup / entry) * 100).toFixed(2);
+
+        const baseVols = closedBars.slice(-24, -4).map(c => c.volume);
+        const avgVol = baseVols.length ? baseVols.reduce((a, b) => a + b, 0) / baseVols.length : 1;
+        const currVolRatio = curr.volume / Math.max(avgVol, 0.0001);
+        const recent4Vols = closedBars.slice(-4).map(c => c.volume / Math.max(avgVol, 0.0001));
+        const maxVolRatio = Math.max(...recent4Vols);
+
+        // Direction & Confirmed Breakout Close (Fixed Mode: NO self-update, NO benchmark)
+        const prevClosed = closedBars[Math.max(0, cLen - 2)];
+        const recentHigh = Math.max(...closedBars.slice(-12, -1).map(c => c.high), resistance);
+        const recentLow = Math.min(...closedBars.slice(-12, -1).map(c => c.low), support);
+
+        const bullBreakoutClose = (curr.close > curr.open) &&
+          (curr.close > recentHigh || (curr.close > cBbUpper && prevClosed.close <= bbClosed.upper[Math.max(0, cLen - 2)])) &&
+          ((curr.close - Math.max(curr.open, curr.close)) / Math.max(curr.high - curr.low, curr.close * 0.0005) <= 0.42);
+
+        const bearBreakoutClose = (curr.close < curr.open) &&
+          (curr.close < recentLow || (curr.close < cBbLower && prevClosed.close >= bbClosed.lower[Math.max(0, cLen - 2)])) &&
+          ((Math.min(curr.open, curr.close) - curr.low) / Math.max(curr.high - curr.low, curr.close * 0.0005) <= 0.42);
+
+        const isLong = bullBreakoutClose && !bearBreakoutClose
+          ? true
+          : (bearBreakoutClose && !bullBreakoutClose ? false : (entry >= cBbMid));
+        const direction = isLong ? "LONG" : "SHORT";
+
+        const confirmedBreakoutClose = isLong ? bullBreakoutClose : bearBreakoutClose;
+
+        const rng = Math.max(curr.high - curr.low, curr.close * 0.0005);
+        const upperWickRatio = (curr.high - Math.max(curr.open, curr.close)) / rng;
+        const lowerWickRatio = (Math.min(curr.open, curr.close) - curr.low) / rng;
+        const bodyRatio = Math.abs(curr.close - curr.open) / rng;
+
+        const fakeBreakoutDetected = isLong
+          ? ((curr.high >= recentHigh && curr.close < recentHigh) || upperWickRatio > 0.50 || !confirmedBreakoutClose)
+          : ((curr.low <= recentLow && curr.close > recentLow) || lowerWickRatio > 0.50 || !confirmedBreakoutClose);
+
+        const fakeBreakoutTag = fakeBreakoutDetected
+          ? (!confirmedBreakoutClose ? "UNCONFIRMED BREAKOUT" : (isLong ? "BULL WICK TRAP" : "BEAR WICK TRAP"))
+          : "";
+        const fakeBreakoutReason = fakeBreakoutDetected
+          ? (!confirmedBreakoutClose
+              ? `Confirmed breakout close nahi hua — Fixed Mode sirf candle body breakout close ke baad hi trade leta hai.`
+              : (isLong
+                  ? `Upper wick / rejection trap detect hua — candle breakout ke upar clean close nahi hui.`
+                  : `Lower wick / rejection trap detect hua — candle breakdown ke neeche clean close nahi hui.`))
+          : "";
+
+        // Fixed ATR-based SL and ATR-based TP1 / TP2 (No self-update, No benchmark)
+        const slDist = Math.max(atr * 1.25, entry * 0.0028);
+        const tp1Dist = atr * 1.80;
+        const tp2Dist = atr * 3.20;
+
+        const stopLoss = isLong ? entry - slDist : entry + slDist;
+        const target1 = isLong ? entry + tp1Dist : entry - tp1Dist;
+        const target2 = isLong ? entry + tp2Dist : entry - tp2Dist;
+        const entryLow = isLong ? entry - atr * 0.15 : entry;
+        const entryHigh = isLong ? entry : entry + atr * 0.15;
+
+        const slPct = Number(((Math.abs(entry - stopLoss) / entry) * 100).toFixed(2));
+        const tp1Pct = Number(((Math.abs(target1 - entry) / entry) * 100).toFixed(2));
+        const tp2Pct = Number(((Math.abs(target2 - entry) / entry) * 100).toFixed(2));
+
+        // 5 Fixed Core Pillars for Mode 3: Confirmed Breakout + S/R + Volume + Bollinger Bands + RSI + ATR Targets
+        const breakoutPass = confirmedBreakoutClose && (bodyRatio >= 0.35);
+        const srPass = isLong
+          ? (distToRes >= atr * 0.65 && entry >= support)
+          : (distToSup >= atr * 0.65 && entry <= resistance);
+        const volPass = maxVolRatio >= 1.15;
+        const bbPass = isLong
+          ? (curr.close >= cBbMid && (entry >= cBbLower * 0.998))
+          : (curr.close <= cBbMid && (entry <= cBbUpper * 1.002));
+        const rsiPass = isLong ? (rsi >= 45 && rsi <= 76) : (rsi >= 24 && rsi <= 55);
+        const atrPass = atr > 0 && tp1Dist > slDist * 1.1;
+
+        const c1 = breakoutPass;
+        const c2 = srPass;
+        const c3 = volPass;
+        const c4 = bbPass;
+        const c5 = rsiPass;
+        const c6 = atrPass;
+        const c7 = !fakeBreakoutDetected;
+
+        const rules = [
+          {
+            title: "1. Confirmed Breakout Candle Close (Fixed)",
+            detail: confirmedBreakoutClose
+              ? `✓ ${direction} Breakout Close Verified (${(bodyRatio * 100).toFixed(0)}% Body)`
+              : `Waiting for ${direction} candle close beyond breakout/band`,
+            pass: c1
+          },
+          {
+            title: "2. Support & Resistance Room (Fixed)",
+            detail: `R1 $${fmt(resistance, pair.decimals)} (+${resDistPct}%) • S1 $${fmt(support, pair.decimals)} (-${supDistPct}%)`,
+            pass: c2
+          },
+          {
+            title: "3. Volume Confirmation (Fixed ≥1.15x)",
+            detail: `Volume: ${maxVolRatio.toFixed(2)}x Avg (Live ${currVolRatio.toFixed(2)}x)`,
+            pass: c3
+          },
+          {
+            title: "4. Bollinger Bands (20, 2) Position",
+            detail: `Upper $${fmt(cBbUpper, pair.decimals)} • Mid $${fmt(cBbMid, pair.decimals)} • Lower $${fmt(cBbLower, pair.decimals)}`,
+            pass: c4
+          },
+          {
+            title: "5. RSI (14) Momentum Check",
+            detail: `RSI: ${rsi.toFixed(1)} (${isLong ? "Bullish 45–76" : "Bearish 24–55"})`,
+            pass: c5
+          },
+          {
+            title: "6. ATR Target & Stop-Loss (1.8x / 3.2x ATR)",
+            detail: `ATR $${fmt(atr, pair.decimals)} • SL -${slPct}% • TP1 +${tp1Pct}% • TP2 +${tp2Pct}%`,
+            pass: c6
+          },
+          {
+            title: "7. No Wick / Fake Breakout Trap",
+            detail: fakeBreakoutDetected ? fakeBreakoutReason : "Clean Breakout Without Trap",
+            pass: c7
+          }
+        ];
+
+        const score = rules.filter(r => r.pass).length;
+        const winProb = Math.max(40, Math.min(85, 45 + score * 5));
+
+        const nowIstDate = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+        const istDay = nowIstDate.getDay();
+        const istHour = nowIstDate.getHours();
+        const istMin = nowIstDate.getMinutes();
+        const isWeekend = (istDay === 0 || istDay === 6);
+        const inEuroSession = (istHour >= 13 && istHour < 18) || (istHour === 18 && istMin < 30);
+        const inUsSession = ((istHour === 18 && istMin >= 30) || (istHour >= 19 && istHour < 23) || (istHour === 23 && istMin <= 30));
+        const isPrimeSession = (inEuroSession || inUsSession);
+        const sessionName = isWeekend ? "Weekend Off" : (inUsSession ? "US Session" : (inEuroSession ? "Europe Session" : "Off-Session"));
+
+        const avgRange = closedBars.slice(-20).reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / Math.max(1, closedBars.slice(-20).length);
+        const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low);
+        const moveRatio = latestRange / Math.max(avgRange, liveBar.close * 0.0003);
+        const hasRealMovement = !isWeekend && isPrimeSession && moveRatio >= 0.75;
+
+        const isConfirmed = (!isWeekend && isPrimeSession && hasRealMovement && c1 && c2 && c3 && c4 && c5 && c6 && c7);
+        const isShadowSetup = !isConfirmed && (c1 && c2 && c3 && c4 && c5);
+
+        return {
+          modeStrictness: 3,
+          modeLabel,
+          modeShort,
+          sniperScore: winProb,
+          minSniperReq: 70,
+          lossDnaBlockedReason: "",
+          mtf1hAligned: c1,
+          mtf15Aligned: c3,
+          mtfAligned: c1 && c3,
+          cvdPct: 0,
+          cvdAligned: true,
+          oiChangePct: 0,
+          fundingRate: null,
+          oiCvdAligned: true,
+          isLnyOverlap: inUsSession,
+          marketRegime: "STATIC FIXED",
+          doubleConfirmState: isConfirmed ? "CONFIRMED" : "NONE",
+          currCleanBreakoutClose: c6,
+          fakeBreakoutTag,
+          fakeBreakoutReason,
+          bodyRatioPct: Math.round(bodyRatio * 100),
+          wickPct: Math.round((isLong ? upperWickRatio : lowerWickRatio) * 100),
+          sessionName,
+          hasRealMovement,
+          moveRatio: Number(moveRatio.toFixed(2)),
+          slHuntingActive: fakeBreakoutDetected,
+          isBigMove: moveRatio >= 1.65 || maxVolRatio >= 1.75,
+          newsWindowActive: false,
+          bigMoveReason: `Static Mode Volatility ${moveRatio.toFixed(1)}x • Vol ${maxVolRatio.toFixed(1)}x`,
+          segment: "CRYPTO",
+          currency: "$",
+          pairId: pair.id,
+          pairLabel: pair.label,
+          binanceSymbol: pair.symbol,
+          decimals: pair.decimals,
+          timeframe: state.timeframe,
+          direction,
+          isLong,
+          resistance,
+          support,
+          resDistPct,
+          supDistPct,
+          srRoomClear: c1,
+          fakeBreakoutDetected,
+          blockedByZone: !c3,
+          blockedByVwap: false,
+          blockedByMacro: false,
+          isOverextended: !c4,
+          rsiSweetSpot: c4,
+          rsiVal: rsi,
+          vwapLevel: chartVwap[chartVwap.length - 1] || entry,
+          winProb,
+          score,
+          isConfirmed,
+          isShadowSetup,
+          macroText: isLong ? "BB/S-R LONG" : "BB/S-R SHORT",
+          zoneLabel: `RSI ${rsi.toFixed(0)}`,
+          eqPct: 50,
+          pdh: md.high24h || resistance,
+          pdl: md.low24h || support,
+          entry,
+          entryLow,
+          entryHigh,
+          stopLoss,
+          target1,
+          target2,
+          slPct,
+          tp1Pct,
+          tp2Pct,
+          liveBarVolume: Number(liveBar.volume || 0),
+          liveVolRatio: Number((liveBar.volume / Math.max(avgVol, 0.0001)).toFixed(2)),
+          volumeRatio: Number(maxVolRatio.toFixed(2)),
+          srAtrRoom: Number(((isLong ? distToSup : distToRes) / Math.max(atr, entry * 0.0004)).toFixed(2)),
+          emaStretchAtr: Number((Math.abs(entry - cBbMid) / Math.max(atr, entry * 0.0005)).toFixed(2)),
+          ema9: chartEma9,
+          ema20: chartEma20,
+          vwapArr: chartVwap,
+          candleTime: curr.time,
+          rules,
+          footprint: `${modeLabel} • Fixed Rules (S/R + Vol + BB + RSI + ATR) • No Self-Update`
+        };
       }
 
       // Detect Major Swing Support & Resistance Zones from historical pivots
@@ -3007,15 +3362,17 @@
         if (state.isLiveFeed) {
           state.scanCycles = (state.scanCycles || 0) + 1;
         }
-        // 1. Evaluate BOTH modes for every pair simultaneously in background
+        // 1. Evaluate ALL THREE modes for every pair simultaneously in background
         PAIRS.forEach(pair => {
           const md = state.market[pair.id];
           if (!md) return;
           const an6 = evaluatePair(pair, md, 6);
           const an5 = evaluatePair(pair, md, 5);
+          const an3 = evaluateStaticFixedMode(pair, md);
           state.analysesByMode[6][pair.id] = an6;
           state.analysesByMode[5][pair.id] = an5;
-          state.analyses[pair.id] = state.strictness === 6 ? an6 : an5;
+          state.analysesByMode[3][pair.id] = an3;
+          state.analyses[pair.id] = state.strictness === 6 ? an6 : (state.strictness === 5 ? an5 : an3);
         });
 
         // 2. Analyze Live Market Behaviour across all pairs
@@ -3031,6 +3388,7 @@
 
             const an6 = state.analysesByMode[6][pair.id];
             const an5 = state.analysesByMode[5][pair.id];
+            const an3 = state.analysesByMode[3][pair.id];
 
             if (an6) {
               if (an6.isConfirmed) confirmedCandidates.push(an6);
@@ -3045,6 +3403,13 @@
                 tryTriggerFakeBreakoutAlert(an5);
               }
               if (!an5.isConfirmed && an5.isBigMove) tryTriggerBigMoveAlert(an5);
+            }
+
+            if (an3) {
+              if (an3.isConfirmed) confirmedCandidates.push(an3);
+              if (an3.fakeBreakoutDetected && !(an6 && an6.fakeBreakoutDetected) && !(an5 && an5.fakeBreakoutDetected)) {
+                tryTriggerFakeBreakoutAlert(an3);
+              }
             }
           });
 
@@ -3706,8 +4071,19 @@
             bgEl5.textContent = `🔥 LIVE SIGNAL: ${confirmed5.map(p => p.label).join(", ")}`;
             bgEl5.style.color = "#34d399";
           } else {
-            bgEl5.textContent = "● BG SCAN ACTIVE (4 COINS)";
+            bgEl5.textContent = "● BG SCAN";
             bgEl5.style.color = "#7dd3fc";
+          }
+        }
+        const bgEl3 = document.getElementById("mpBgStatus3");
+        if (bgEl3) {
+          const confirmed3 = PAIRS.filter(p => state.analysesByMode[3][p.id]?.isConfirmed);
+          if (confirmed3.length) {
+            bgEl3.textContent = `🔥 FIXED SIGNAL: ${confirmed3.map(p => p.label).join(", ")}`;
+            bgEl3.style.color = "#34d399";
+          } else {
+            bgEl3.textContent = "● FIXED SCAN";
+            bgEl3.style.color = "#d8b4fe";
           }
         }
 
@@ -4100,7 +4476,7 @@
             const bl = Array.isArray(p.lossDnaBlacklist) ? p.lossDnaBlacklist : [];
             const wl = Array.isArray(p.profitDnaWhitelist) ? p.profitDnaWhitelist : [];
             const blTxt = bl.length ? bl.map(x => `${x.label} (${x.avgNet}%)`).join(" • ") : "None yet (learning)";
-            const wlTxt = wl.length ? wl.map(x => `${x.label} (+${x.avgNet}%)`).join(" • ") : "MTF + High Vol + CVD";
+            const wlTxt = wl.length ? wl.map(x => `${x.label} (${x.wrPct || 80}% WR, +${x.avgNet}%)`).join(" • ") : "80%+ WR Setups (MTF + High Vol + CVD)";
             aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 72}+ (Hard-Block ON) / SMC ${p.minSniperScoreSmc || 62}+ (Self-Learn ON, Block OFF) • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
           }
         }
@@ -4132,6 +4508,8 @@
           profitDnaWhitelist: [],
           minSniperScoreAPlus: 72,
           minSniperScoreSmc: 62,
+          targetWinRatePct: 80,
+          currentWinRatePct: 0,
           lastStrategy: "Default Baseline",
           lastReason: "AI filters default baseline par reset kar diye gaye.",
           flags: [],
@@ -4163,23 +4541,33 @@
         document.getElementById("smTf").textContent = `${tr.timeframe} • ${tr.score}/7`;
         document.getElementById("smTime").textContent = formatIST(tr.timestamp);
 
-        const isAPlusMode = (tr.modeStrictness || 6) >= 6;
+        const mStrict = Number(tr.modeStrictness || 6);
         const smStrip = document.getElementById("smModeStrip");
         const smModeName = document.getElementById("smModeName");
         const smConfTag = document.getElementById("smConfirmTag");
+        const smModeSub = document.getElementById("smModeSub");
         if (smStrip && smModeName && smConfTag) {
-          if (isAPlusMode) {
-            smStrip.style.background = "rgba(245,158,11,0.18)";
-            smStrip.style.borderColor = "rgba(245,158,11,0.55)";
+          if (mStrict >= 6) {
+            smStrip.style.background = "rgba(245,158,11,0.20)";
+            smStrip.style.borderColor = "rgba(245,158,11,0.65)";
             smStrip.style.color = "#fcd34d";
-            smModeName.textContent = "🏆 MODE: A+ HIGH-WIN (6/7)";
-            smConfTag.textContent = "DOUBLE CONFIRMED (5M)";
-          } else {
-            smStrip.style.background = "rgba(56,189,248,0.18)";
-            smStrip.style.borderColor = "rgba(56,189,248,0.55)";
+            smModeName.textContent = "🏆 MODE 1: A+ HIGH-WIN";
+            smConfTag.textContent = "SELF-TUNING • 80% GOAL";
+            if (smModeSub) smModeSub.textContent = "5m Double Confirmation + Win-Rate Maximization";
+          } else if (mStrict === 5) {
+            smStrip.style.background = "rgba(56,189,248,0.20)";
+            smStrip.style.borderColor = "rgba(56,189,248,0.65)";
             smStrip.style.color = "#7dd3fc";
-            smModeName.textContent = "⚡ MODE: BALANCED SMC (5/7)";
-            smConfTag.textContent = "BREAKOUT CLOSED";
+            smModeName.textContent = "⚡ MODE 2: BALANCED SMC";
+            smConfTag.textContent = "SELF-LEARNING • NO BLOCK";
+            if (smModeSub) smModeSub.textContent = "Breakout Close + S/R + VWAP • Fakeout Protected";
+          } else {
+            smStrip.style.background = "rgba(192,132,252,0.22)";
+            smStrip.style.borderColor = "rgba(192,132,252,0.72)";
+            smStrip.style.color = "#e9d5ff";
+            smModeName.textContent = "📐 MODE 3: FIXED S/R-BB-RSI-ATR";
+            smConfTag.textContent = "STATIC • NO UPDATE";
+            if (smModeSub) smModeSub.textContent = "S/R + Volume + Bollinger Bands + RSI + ATR Targets (No Benchmark)";
           }
         }
 
@@ -4372,14 +4760,30 @@
         let minP = Math.min(...candles.map(c => c.low));
         let maxP = Math.max(...candles.map(c => c.high));
 
+        if (state.overlays.vwap && an && Array.isArray(an.vwapArr) && an.vwapArr.length) {
+          const vwapSlice = an.vwapArr.slice(startIdx).filter(v => typeof v === "number" && !isNaN(v) && v > 0);
+          if (vwapSlice.length) {
+            minP = Math.min(minP, ...vwapSlice);
+            maxP = Math.max(maxP, ...vwapSlice);
+          }
+        }
+
         if (state.overlays.levels && an) {
           minP = Math.min(minP, an.support);
           maxP = Math.max(maxP, an.resistance);
         }
 
         if (state.overlays.tradeLines && levelRef) {
-          minP = Math.min(minP, levelRef.stopLoss, levelRef.target1, levelRef.target2);
-          maxP = Math.max(maxP, levelRef.stopLoss, levelRef.target1, levelRef.target2);
+          const candleSpan = Math.max(maxP - minP, md.price * 0.003);
+          const capLow = minP - candleSpan * 0.65;
+          const capHigh = maxP + candleSpan * 0.65;
+          minP = Math.min(minP, Math.max(capLow, levelRef.stopLoss, levelRef.target2));
+          maxP = Math.max(maxP, Math.min(capHigh, levelRef.stopLoss, levelRef.target2));
+        }
+
+        const vwapBadgeEl = document.getElementById("liveVwapValBadge");
+        if (vwapBadgeEl && an && typeof an.vwapLevel === "number" && !isNaN(an.vwapLevel)) {
+          vwapBadgeEl.textContent = `VWAP: $${fmt(an.vwapLevel, pair.decimals)}`;
         }
 
         const pad = (maxP - minP) * 0.12 || minP * 0.002;
@@ -4645,28 +5049,44 @@
         state.strictness = val;
         const p6 = document.getElementById("modePage6");
         const p5 = document.getElementById("modePage5");
+        const p3 = document.getElementById("modePage3");
         const b6 = document.getElementById("mpBadge6");
         const b5 = document.getElementById("mpBadge5");
+        const b3 = document.getElementById("mpBadge3");
         const hdrBadge = document.getElementById("activePageBadge");
+
+        p6.className = "mode-page-tab";
+        p5.className = "mode-page-tab";
+        p3.className = "mode-page-tab";
+        b6.className = "badge b-gray mono";
+        b6.textContent = "P1";
+        b5.className = "badge b-gray mono";
+        b5.textContent = "P2";
+        b3.className = "badge b-gray mono";
+        b3.textContent = "P3";
 
         if (val === 6) {
           p6.className = "mode-page-tab active-gold";
-          p5.className = "mode-page-tab";
           b6.className = "badge b-amber mono";
           b6.textContent = "OPEN";
-          b5.className = "badge b-gray mono";
-          b5.textContent = "PAGE 2";
           hdrBadge.className = "badge b-amber mono";
-          hdrBadge.textContent = "A+ 6/7 PAGE";
-        } else {
-          p6.className = "mode-page-tab";
+          hdrBadge.textContent = "MODE 1: A+";
+        } else if (val === 5) {
           p5.className = "mode-page-tab active-sky";
-          b6.className = "badge b-gray mono";
-          b6.textContent = "PAGE 1";
           b5.className = "badge b-sky mono";
           b5.textContent = "OPEN";
           hdrBadge.className = "badge b-sky mono";
-          hdrBadge.textContent = "SMC 5/7 PAGE";
+          hdrBadge.textContent = "MODE 2: SMC";
+        } else {
+          p3.className = "mode-page-tab active-purple";
+          b3.className = "badge b-gray mono";
+          b3.style.background = "rgba(192,132,252,0.22)";
+          b3.style.color = "#e9d5ff";
+          b3.textContent = "OPEN";
+          hdrBadge.className = "badge b-gray mono";
+          hdrBadge.style.background = "rgba(192,132,252,0.22)";
+          hdrBadge.style.color = "#e9d5ff";
+          hdrBadge.textContent = "MODE 3: FIXED";
         }
         saveUiPrefs();
         onMarketTick();
@@ -4890,14 +5310,9 @@
         const b5 = document.getElementById("mpBadge5");
         const hdrBadge = document.getElementById("activePageBadge");
         if (state.strictness === 5) {
-          p6.className = "mode-page-tab";
-          p5.className = "mode-page-tab active-sky";
-          b6.className = "badge b-gray mono";
-          b6.textContent = "PAGE 1";
-          b5.className = "badge b-sky mono";
-          b5.textContent = "OPEN";
-          hdrBadge.className = "badge b-sky mono";
-          hdrBadge.textContent = "SMC 5/7 PAGE";
+          window.setStrictness(5);
+        } else if (state.strictness === 3) {
+          window.setStrictness(3);
         }
         const ovCfg = {
           ema9: ["ovEma9", "on-sky"],
