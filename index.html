@@ -4778,272 +4778,255 @@
       window.closeFakeBreakoutModal = closeFakeBreakoutModal;
 
       // =========================================================================
-      // CANDLESTICK CHART (S/R LINES + TRADINGVIEW PRICE-AXIS TIMER)
+      // CANDLESTICK CHART (CLEAN, HIGH-CONTRAST & GUARANTEED RENDER)
       // =========================================================================
       function resizeChartCanvas() {
         const wrap = document.getElementById("chartWrap");
         const canvas = document.getElementById("priceCanvas");
         if (!wrap || !canvas) return;
         const rect = wrap.getBoundingClientRect();
-        const cssW = rect.width > 20 ? rect.width : Math.max(260, (wrap.clientWidth || 340));
-        const cssH = rect.height > 20 ? rect.height : 255;
-        const dpr = window.devicePixelRatio || 1;
-        const nextW = Math.floor(cssW * dpr);
-        const nextH = Math.floor(cssH * dpr);
-        if (nextW > 0 && nextH > 0 && (canvas.width !== nextW || canvas.height !== nextH)) {
-          canvas.width = nextW;
-          canvas.height = nextH;
+        const cssW = Math.round(rect.width || wrap.clientWidth || wrap.offsetWidth || 340);
+        const cssH = Math.round(rect.height || wrap.clientHeight || wrap.offsetHeight || 255);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const targetW = Math.max(260, cssW) * dpr;
+        const targetH = Math.max(200, cssH) * dpr;
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
       }
 
       function drawCandlestickChart() {
         const canvas = document.getElementById("priceCanvas");
         if (!canvas) return;
-        if (canvas.width === 0 || canvas.height === 0) {
-          resizeChartCanvas();
-        }
+        resizeChartCanvas();
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
-        const dpr = window.devicePixelRatio || 1;
-        let w = canvas.width / dpr;
-        let h = canvas.height / dpr;
-        if (w <= 0 || h <= 0) {
-          w = 340;
-          h = 255;
-          canvas.width = Math.floor(w * dpr);
-          canvas.height = Math.floor(h * dpr);
-        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+        if (w <= 0 || h <= 0) return;
 
         ctx.save();
         try {
-          ctx.scale(dpr, dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, w, h);
 
-        const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
-        const md = state.market[pair.id];
-        const an = state.analyses[pair.id];
-        if (!md || !md.candles || md.candles.length < 5) {
-          ctx.restore();
-          return;
-        }
+          const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+          const md = state.market[pair.id];
+          const an = state.analyses[pair.id];
+          if (!md || !Array.isArray(md.candles) || md.candles.length < 2) {
+            return;
+          }
 
-        const count = Math.min(46, md.candles.length);
-        const startIdx = md.candles.length - count;
-        const candles = md.candles.slice(startIdx);
+          const count = Math.min(44, md.candles.length);
+          const startIdx = md.candles.length - count;
+          const candles = md.candles.slice(startIdx);
 
-        const activeTrade = state.history.find(t => t.pairId === pair.id && t.status === "ACTIVE");
-        const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
-        const recentClosedForPair = state.history.find(
-          t => t.pairId === pair.id && t.status !== "ACTIVE" && Number(t.hitTime || t.timestamp || 0) >= twoHoursAgo
-        );
-        const levelRef = activeTrade || recentClosedForPair || (an && an.isConfirmed ? an : null);
+          const activeTrade = state.history.find(t => t.pairId === pair.id && t.status === "ACTIVE");
+          const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
+          const recentClosedForPair = state.history.find(
+            t => t.pairId === pair.id && t.status !== "ACTIVE" && Number(t.hitTime || t.timestamp || 0) >= twoHoursAgo
+          );
+          const levelRef = activeTrade || recentClosedForPair || (an && an.isConfirmed ? an : null);
 
-        const validCandles = candles.filter(
-          c => c && Number(c.low) > 0 && Number(c.high) > 0 &&
-               Number(c.open) > 0 && Number(c.close) > 0 &&
-               !isNaN(Number(c.low)) && !isNaN(Number(c.high))
-        );
-        if (!validCandles.length) {
-          return;
-        }
+          let rawMin = Infinity;
+          let rawMax = -Infinity;
+          for (let i = 0; i < candles.length; i++) {
+            const c = candles[i];
+            if (!c) continue;
+            const lo = Number(c.low);
+            const hi = Number(c.high);
+            if (!isNaN(lo) && lo > 0 && lo < rawMin) rawMin = lo;
+            if (!isNaN(hi) && hi > 0 && hi > rawMax) rawMax = hi;
+          }
+          if (!isFinite(rawMin) || !isFinite(rawMax) || rawMax <= 0) {
+            return;
+          }
 
-        const rawCandleMin = Math.min(...validCandles.map(c => Number(c.low)));
-        const rawCandleMax = Math.max(...validCandles.map(c => Number(c.high)));
+          const vwapBadgeEl = document.getElementById("liveVwapValBadge");
+          if (vwapBadgeEl && an && typeof an.vwapLevel === "number" && !isNaN(an.vwapLevel)) {
+            vwapBadgeEl.textContent = `VWAP: $${fmt(an.vwapLevel, pair.decimals)}`;
+          }
 
-        // Base range strictly on visible candles so candles always stand tall and clear
-        let minP = rawCandleMin;
-        let maxP = rawCandleMax;
+          const span = Math.max(rawMax - rawMin, rawMax * 0.0012);
+          const pad = span * 0.14;
+          const minP = rawMin - pad;
+          const maxP = rawMax + pad;
+          const denomP = Math.max(maxP - minP, 0.00001);
 
-        const vwapBadgeEl = document.getElementById("liveVwapValBadge");
-        if (vwapBadgeEl && an && typeof an.vwapLevel === "number" && !isNaN(an.vwapLevel)) {
-          vwapBadgeEl.textContent = `VWAP: $${fmt(an.vwapLevel, pair.decimals)}`;
-        }
+          const axisW = 68;
+          const plotW = Math.max(100, w - axisW);
+          const plotH = Math.max(100, h - 14);
+          const toY = (p) => {
+            const y = plotH - ((Number(p) - minP) / denomP) * plotH;
+            return Math.max(3, Math.min(plotH - 3, y));
+          };
 
-        const pad = Math.max((maxP - minP) * 0.14, md.price * 0.0012);
-        minP -= pad;
-        maxP += pad;
-
-        const axisW = 68;
-        const plotW = Math.max(80, w - axisW);
-        const plotH = Math.max(80, h - 14);
-        const denomP = Math.max(maxP - minP, 0.0001);
-        const toY = (p) => Math.max(2, Math.min(plotH - 2, plotH - ((p - minP) / denomP) * plotH));
-
-        const occupiedAxisYs = [];
-        if (state.overlays.tradeLines && levelRef) {
-          occupiedAxisYs.push(toY(levelRef.entry), toY(levelRef.stopLoss), toY(levelRef.target1), toY(levelRef.target2));
-        }
-        const liveYPreview = Math.max(14, Math.min(plotH - 22, toY(md.price)));
-        occupiedAxisYs.push(liveYPreview, liveYPreview + 13);
-
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-        ctx.lineWidth = 1;
-        ctx.font = "10px monospace";
-        ctx.fillStyle = "#64748b";
-        for (let i = 1; i <= 4; i++) {
-          const y = (plotH / 5) * i;
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(plotW, y);
-          ctx.stroke();
-
-          const overlapsPill = occupiedAxisYs.some(oy => Math.abs(oy - y) < 15);
-          if (!overlapsPill) {
+          // 1. Subtle Horizontal Grid + Right Price Axis
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.10)";
+          ctx.lineWidth = 1;
+          ctx.font = "10px monospace";
+          ctx.fillStyle = "#64748b";
+          for (let i = 1; i <= 4; i++) {
+            const y = (plotH / 5) * i;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(plotW, y);
+            ctx.stroke();
             const pVal = maxP - ((maxP - minP) / 5) * i;
             ctx.fillText(fmt(pVal, pair.decimals), plotW + 5, y + 3);
           }
-        }
 
-        // Zero-Overlap trackers for left text labels & right axis pills
-        const usedLeftLabelYs = [];
-        const usedRightPillYs = [];
-        function reserveNonOverlappingY(rawY, arr, minGap, minBound, maxBound) {
-          let y = Math.max(minBound, Math.min(maxBound, rawY));
-          for (let tries = 0; tries < 8; tries++) {
-            const clash = arr.find(oy => Math.abs(oy - y) < minGap);
-            if (clash === undefined) break;
-            y = (y >= clash) ? y + minGap : y - minGap;
-            y = Math.max(minBound, Math.min(maxBound, y));
+          const stepX = plotW / count;
+          const bodyW = Math.max(4, Math.floor(stepX * 0.62));
+
+          // 2. Volume Histogram Bars at Bottom
+          if (state.overlays.volume !== false) {
+            let maxVol = 0.0001;
+            for (let i = 0; i < candles.length; i++) {
+              const v = Number(candles[i].volume || 0);
+              if (v > maxVol) maxVol = v;
+            }
+            const maxVolH = plotH * 0.18;
+            for (let i = 0; i < candles.length; i++) {
+              const c = candles[i];
+              const xc = i * stepX + stepX / 2;
+              const bull = Number(c.close) >= Number(c.open);
+              const vh = (Number(c.volume || 0) / maxVol) * maxVolH;
+              ctx.fillStyle = bull ? "rgba(16, 185, 129, 0.22)" : "rgba(244, 63, 94, 0.22)";
+              ctx.fillRect(xc - bodyW / 2, plotH - vh, bodyW, vh);
+            }
           }
-          arr.push(y);
-          return y;
-        }
 
-        // Reserve top banner space if closed trade hit banner is drawn
-        if (!activeTrade && latestClosedForPair) {
-          usedLeftLabelYs.push(18);
-        }
+          // 3. Candlesticks (Wicks + Bodies)
+          for (let i = 0; i < candles.length; i++) {
+            const c = candles[i];
+            const o = Number(c.open);
+            const hi = Number(c.high);
+            const lo = Number(c.low);
+            const cl = Number(c.close);
+            if (isNaN(o) || isNaN(hi) || isNaN(lo) || isNaN(cl)) continue;
 
-        // Major Support & Resistance Zones on Chart (Zero-Overlap)
-        if (state.overlays.levels && an) {
-          const resY = toY(an.resistance);
-          const supY = toY(an.support);
-          ctx.fillStyle = "rgba(244, 63, 94, 0.08)";
-          ctx.fillRect(0, resY - 4, plotW, 8);
-          const resLblY = reserveNonOverlappingY(resY - 3, usedLeftLabelYs, 13, 12, plotH - 6);
-          drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}`, "rgba(244,63,94,0.55)", "#fb7185", false, null, resLblY, null);
+            const xc = Math.round(i * stepX + stepX / 2);
+            const bull = cl >= o;
+            const col = bull ? "#10b981" : "#f43f5e";
+            ctx.strokeStyle = col;
+            ctx.fillStyle = col;
+            ctx.lineWidth = 1.4;
 
-          ctx.fillStyle = "rgba(16, 185, 129, 0.08)";
-          ctx.fillRect(0, supY - 4, plotW, 8);
-          const supLblY = reserveNonOverlappingY(supY - 3, usedLeftLabelYs, 13, 12, plotH - 6);
-          drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}`, "rgba(16,185,129,0.55)", "#34d399", false, null, supLblY, null);
-        }
+            const yHi = toY(hi);
+            const yLo = toY(lo);
+            ctx.beginPath();
+            ctx.moveTo(xc, yHi);
+            ctx.lineTo(xc, yLo);
+            ctx.stroke();
 
-        const stepX = plotW / count;
-        const bodyW = Math.max(3, stepX * 0.6);
+            const yOpen = toY(o);
+            const yClose = toY(cl);
+            const top = Math.min(yOpen, yClose);
+            const bh = Math.max(2.5, Math.abs(yClose - yOpen));
+            ctx.fillRect(Math.round(xc - bodyW / 2), top, bodyW, bh);
+          }
 
-        // Subtle Volume Histogram Bars at bottom of chart
-        if (state.overlays.volume !== false) {
-          const maxVol = Math.max(...candles.map(c => Number(c.volume || 0)), 0.0001);
-          const maxVolBarH = plotH * 0.18;
-          candles.forEach((c, idx) => {
-            const xc = idx * stepX + stepX / 2;
-            const bull = c.close >= c.open;
-            const vh = (Number(c.volume || 0) / maxVol) * maxVolBarH;
-            ctx.fillStyle = bull ? "rgba(16, 185, 129, 0.22)" : "rgba(244, 63, 94, 0.22)";
-            ctx.fillRect(xc - bodyW / 2, plotH - vh, bodyW, vh);
-          });
-        }
+          // 4. EMA 9, EMA 20 & VWAP Lines
+          const drawIndicatorLine = (arr, color) => {
+            if (!Array.isArray(arr) || !arr.length) return;
+            const sl = arr.slice(-count);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            let started = false;
+            for (let i = 0; i < sl.length; i++) {
+              const v = Number(sl[i]);
+              if (isNaN(v) || v <= 0) continue;
+              const x = i * stepX + stepX / 2;
+              const y = toY(v);
+              if (!started) {
+                ctx.moveTo(x, y);
+                started = true;
+              } else {
+                ctx.lineTo(x, y);
+              }
+            }
+            if (started) ctx.stroke();
+          };
 
-        candles.forEach((c, idx) => {
-          const xc = idx * stepX + stepX / 2;
-          const bull = c.close >= c.open;
-          const col = bull ? "#10b981" : "#f43f5e";
-          ctx.strokeStyle = col;
-          ctx.fillStyle = col;
-          ctx.lineWidth = 1.2;
+          if (an) {
+            if (state.overlays.ema9) drawIndicatorLine(an.ema9, "#38bdf8");
+            if (state.overlays.ema20) drawIndicatorLine(an.ema20, "#f59e0b");
+            if (state.overlays.vwap) drawIndicatorLine(an.vwapArr, "#c084fc");
+          }
 
+          // 5. Support & Resistance Lines (if within visible range)
+          if (state.overlays.levels && an) {
+            if (an.resistance >= minP && an.resistance <= maxP) {
+              const resY = toY(an.resistance);
+              drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}`, "rgba(244,63,94,0.65)", "#fb7185", false, null, resY - 3, null);
+            }
+            if (an.support >= minP && an.support <= maxP) {
+              const supY = toY(an.support);
+              drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}`, "rgba(16,185,129,0.65)", "#34d399", false, null, supY - 3, null);
+            }
+          }
+
+          // 6. Active / Confirmed Trade SL & TP Lines (if within visible range)
+          if (state.overlays.tradeLines && levelRef) {
+            const tLevels = [
+              { p: levelRef.target2, lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)}`, col: "#34d399", txt: "#a7f3d0", sh: "TP2" },
+              { p: levelRef.target1, lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)}`, col: "#10b981", txt: "#6ee7b7", sh: "TP1" },
+              { p: levelRef.entry,   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)}`, col: "#eab308", txt: "#fef08a", sh: "ENTRY" },
+              { p: levelRef.stopLoss,lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)}`, col: "#f43f5e", txt: "#fda4af", sh: "SL" }
+            ];
+            tLevels.forEach(lv => {
+              if (lv.p >= minP && lv.p <= maxP) {
+                const y = toY(lv.p);
+                drawHorizontalTag(ctx, plotW, axisW, y, lv.lbl, lv.col, lv.txt, true, lv.sh, y - 3, y);
+              }
+            });
+          }
+
+          // 7. Live Price Line + Green Price Tag + Orange TV Countdown Pill on Right Axis
+          const livePrice = Number(md.price || candles[candles.length - 1].close);
+          const liveY = Math.max(12, Math.min(plotH - 22, toY(livePrice)));
+          ctx.setLineDash([2, 3]);
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(xc, toY(c.high));
-          ctx.lineTo(xc, toY(c.low));
+          ctx.moveTo(0, liveY);
+          ctx.lineTo(plotW, liveY);
           ctx.stroke();
+          ctx.setLineDash([]);
 
-          const top = Math.min(toY(c.open), toY(c.close));
-          const bh = Math.max(1.5, Math.abs(toY(c.close) - toY(c.open)));
-          ctx.fillRect(xc - bodyW / 2, top, bodyW, bh);
-        });
-
-        function drawLine(arr, color) {
-          if (!arr || !arr.length) return;
-          const sl = arr.slice(-count);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          let started = false;
-          sl.forEach((v, i) => {
-            const num = Number(v);
-            if (isNaN(num) || num <= 0) return;
-            const x = i * stepX + stepX / 2;
-            const y = toY(num);
-            if (!started) { ctx.moveTo(x, y); started = true; }
-            else ctx.lineTo(x, y);
-          });
-          if (started) ctx.stroke();
-        }
-
-        if (an) {
-          if (state.overlays.ema9) drawLine(an.ema9, "#38bdf8");
-          if (state.overlays.ema20) drawLine(an.ema20, "#f59e0b");
-          if (state.overlays.vwap) drawLine(an.vwapArr, "#c084fc");
-        }
-
-        // Reserve live price + TV timer right-axis pills first so nothing overlaps them
-        const liveYReserved = Math.max(14, Math.min(plotH - 22, toY(md.price)));
-        usedRightPillYs.push(liveYReserved, liveYReserved + 14);
-
-        if (state.overlays.tradeLines && levelRef) {
-          const tLevels = [
-            { y: toY(levelRef.target2), lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)}`, col: "#34d399", txt: "#a7f3d0", sh: "TP2" },
-            { y: toY(levelRef.target1), lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)}`, col: "#10b981", txt: "#6ee7b7", sh: "TP1" },
-            { y: toY(levelRef.entry),   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)}`, col: "#eab308", txt: "#fef08a", sh: "ENTRY" },
-            { y: toY(levelRef.stopLoss),lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)}`, col: "#f43f5e", txt: "#fda4af", sh: "SL" }
-          ];
-          tLevels.forEach(lv => {
-            const lblY = reserveNonOverlappingY(lv.y - 3, usedLeftLabelYs, 13, 12, plotH - 6);
-            const pillY = reserveNonOverlappingY(lv.y, usedRightPillYs, 15, 9, plotH - 9);
-            drawHorizontalTag(ctx, plotW, axisW, lv.y, lv.lbl, lv.col, lv.txt, true, lv.sh, lblY, pillY);
-          });
-        }
-
-        // Current Live Price + TradingView Orange Candle Timer on Price Axis
-        const liveY = Math.max(14, Math.min(plotH - 22, toY(md.price)));
-        ctx.setLineDash([2, 3]);
-        ctx.strokeStyle = "#94a3b8";
-        ctx.beginPath();
-        ctx.moveTo(0, liveY);
-        ctx.lineTo(plotW, liveY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = "#10b981";
-        ctx.fillRect(plotW + 2, liveY - 9, axisW - 4, 15);
-        ctx.fillStyle = "#032219";
-        ctx.font = "bold 10px monospace";
-        ctx.fillText(fmt(md.price, pair.decimals), plotW + 5, liveY + 2);
-
-        ctx.fillStyle = "#f97316";
-        ctx.fillRect(plotW + 2, liveY + 6, axisW - 4, 14);
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 9.5px monospace";
-        ctx.fillText(state.currentCountdownText, plotW + 12, liveY + 16);
-
-        // Clear Target Hit / Stop Loss Hit banner on chart when a closed hit exists for this pair
-        if (!activeTrade && latestClosedForPair) {
-          const isWin = latestClosedForPair.status !== "SL_HIT";
-          const hitTag = latestClosedForPair.status === "TP2_HIT"
-            ? `TARGET 2 HIT (+${Number(latestClosedForPair.pnlPct || 0).toFixed(2)}%)`
-            : latestClosedForPair.status === "TP1_HIT"
-              ? `TARGET 1 HIT (+${Number(latestClosedForPair.pnlPct || 0).toFixed(2)}%)`
-              : `STOP LOSS HIT (${Number(latestClosedForPair.pnlPct || 0).toFixed(2)}%)`;
-
-          const pillW = Math.min(plotW - 16, Math.max(150, hitTag.length * 6.5 + 14));
-          ctx.fillStyle = isWin ? "#10b981" : "#f43f5e";
-          ctx.fillRect(8, 8, pillW, 20);
-          ctx.fillStyle = isWin ? "#032219" : "#ffffff";
+          ctx.fillStyle = "#10b981";
+          ctx.fillRect(plotW + 2, liveY - 9, axisW - 4, 15);
+          ctx.fillStyle = "#032219";
           ctx.font = "bold 10px monospace";
-          ctx.fillText(hitTag, 14, 21);
-        }
+          ctx.fillText(fmt(livePrice, pair.decimals), plotW + 5, liveY + 2);
 
+          ctx.fillStyle = "#f97316";
+          ctx.fillRect(plotW + 2, liveY + 6, axisW - 4, 14);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 9.5px monospace";
+          ctx.fillText(state.currentCountdownText || "00:00", plotW + 12, liveY + 16);
+
+          // 8. Closed Trade Banner (if any)
+          if (!activeTrade && recentClosedForPair) {
+            const isWin = recentClosedForPair.status !== "SL_HIT";
+            const hitTag = recentClosedForPair.status === "TP2_HIT"
+              ? `TARGET 2 HIT (+${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`
+              : recentClosedForPair.status === "TP1_HIT"
+                ? `TARGET 1 HIT (+${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`
+                : `STOP LOSS HIT (${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`;
+
+            const pillW = Math.min(plotW - 16, Math.max(150, hitTag.length * 6.5 + 14));
+            ctx.fillStyle = isWin ? "#10b981" : "#f43f5e";
+            ctx.fillRect(8, 8, pillW, 20);
+            ctx.fillStyle = isWin ? "#032219" : "#ffffff";
+            ctx.font = "bold 10px monospace";
+            ctx.fillText(hitTag, 14, 21);
+          }
         } finally {
           ctx.restore();
         }
