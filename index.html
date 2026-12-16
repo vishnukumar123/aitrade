@@ -4838,53 +4838,36 @@
         );
         const levelRef = activeTrade || recentClosedForPair || (an && an.isConfirmed ? an : null);
 
-        const rawCandleMin = Math.min(...candles.map(c => c.low));
-        const rawCandleMax = Math.max(...candles.map(c => c.high));
-        const baseSpan = Math.max(rawCandleMax - rawCandleMin, md.price * 0.0025);
-        const maxAllowedSpan = baseSpan * 2.1;
+        const validCandles = candles.filter(
+          c => c && Number(c.low) > 0 && Number(c.high) > 0 &&
+               Number(c.open) > 0 && Number(c.close) > 0 &&
+               !isNaN(Number(c.low)) && !isNaN(Number(c.high))
+        );
+        if (!validCandles.length) {
+          return;
+        }
 
+        const rawCandleMin = Math.min(...validCandles.map(c => Number(c.low)));
+        const rawCandleMax = Math.max(...validCandles.map(c => Number(c.high)));
+
+        // Base range strictly on visible candles so candles always stand tall and clear
         let minP = rawCandleMin;
         let maxP = rawCandleMax;
-
-        function tryExpandRange(lo, hi) {
-          const candMin = Math.min(minP, lo);
-          const candMax = Math.max(maxP, hi);
-          if ((candMax - candMin) <= maxAllowedSpan) {
-            minP = candMin;
-            maxP = candMax;
-          }
-        }
-
-        if (state.overlays.vwap && an && Array.isArray(an.vwapArr) && an.vwapArr.length) {
-          const vwapSlice = an.vwapArr.slice(startIdx).filter(v => typeof v === "number" && !isNaN(v) && v > 0);
-          if (vwapSlice.length) {
-            tryExpandRange(Math.min(...vwapSlice), Math.max(...vwapSlice));
-          }
-        }
-
-        if (state.overlays.levels && an) {
-          tryExpandRange(an.support, an.resistance);
-        }
-
-        if (state.overlays.tradeLines && levelRef) {
-          const lowCandidate = Math.min(levelRef.stopLoss, levelRef.target1, levelRef.target2);
-          const highCandidate = Math.max(levelRef.stopLoss, levelRef.target1, levelRef.target2);
-          tryExpandRange(lowCandidate, highCandidate);
-        }
 
         const vwapBadgeEl = document.getElementById("liveVwapValBadge");
         if (vwapBadgeEl && an && typeof an.vwapLevel === "number" && !isNaN(an.vwapLevel)) {
           vwapBadgeEl.textContent = `VWAP: $${fmt(an.vwapLevel, pair.decimals)}`;
         }
 
-        const pad = (maxP - minP) * 0.12 || minP * 0.002;
+        const pad = Math.max((maxP - minP) * 0.14, md.price * 0.0012);
         minP -= pad;
         maxP += pad;
 
         const axisW = 68;
-        const plotW = w - axisW;
-        const plotH = h - 14;
-        const toY = (p) => plotH - ((p - minP) / (maxP - minP)) * plotH;
+        const plotW = Math.max(80, w - axisW);
+        const plotH = Math.max(80, h - 14);
+        const denomP = Math.max(maxP - minP, 0.0001);
+        const toY = (p) => Math.max(2, Math.min(plotH - 2, plotH - ((p - minP) / denomP) * plotH));
 
         const occupiedAxisYs = [];
         if (state.overlays.tradeLines && levelRef) {
@@ -4981,18 +4964,21 @@
         });
 
         function drawLine(arr, color) {
-          if (!arr || arr.length < md.candles.length) return;
-          const sl = arr.slice(startIdx);
+          if (!arr || !arr.length) return;
+          const sl = arr.slice(-count);
           ctx.strokeStyle = color;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
+          let started = false;
           sl.forEach((v, i) => {
+            const num = Number(v);
+            if (isNaN(num) || num <= 0) return;
             const x = i * stepX + stepX / 2;
-            const y = toY(v);
-            if (i === 0) ctx.moveTo(x, y);
+            const y = toY(num);
+            if (!started) { ctx.moveTo(x, y); started = true; }
             else ctx.lineTo(x, y);
           });
-          ctx.stroke();
+          if (started) ctx.stroke();
         }
 
         if (an) {
