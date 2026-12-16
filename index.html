@@ -4817,12 +4817,14 @@
           maxP = Math.max(maxP, an.resistance);
         }
 
+        // Keep chart scale centered on recent candles & VWAP so candles stay crisp and readable
+        const candleOnlySpan = Math.max(maxP - minP, md.price * 0.0025);
         if (state.overlays.tradeLines && levelRef) {
-          const candleSpan = Math.max(maxP - minP, md.price * 0.003);
-          const capLow = minP - candleSpan * 0.65;
-          const capHigh = maxP + candleSpan * 0.65;
-          minP = Math.min(minP, Math.max(capLow, levelRef.stopLoss, levelRef.target2));
-          maxP = Math.max(maxP, Math.min(capHigh, levelRef.stopLoss, levelRef.target2));
+          const maxStretch = candleOnlySpan * 1.45;
+          const lowCandidate = Math.min(levelRef.stopLoss, levelRef.target1, levelRef.target2);
+          const highCandidate = Math.max(levelRef.stopLoss, levelRef.target1, levelRef.target2);
+          if (minP - lowCandidate <= maxStretch) minP = Math.min(minP, lowCandidate);
+          if (highCandidate - maxP <= maxStretch) maxP = Math.max(maxP, highCandidate);
         }
 
         const vwapBadgeEl = document.getElementById("liveVwapValBadge");
