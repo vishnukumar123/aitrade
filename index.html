@@ -4785,24 +4785,39 @@
         const canvas = document.getElementById("priceCanvas");
         if (!wrap || !canvas) return;
         const rect = wrap.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) return;
+        const cssW = rect.width > 20 ? rect.width : Math.max(260, (wrap.clientWidth || 340));
+        const cssH = rect.height > 20 ? rect.height : 255;
         const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.floor(rect.width * dpr);
-        canvas.height = Math.floor(rect.height * dpr);
+        const nextW = Math.floor(cssW * dpr);
+        const nextH = Math.floor(cssH * dpr);
+        if (nextW > 0 && nextH > 0 && (canvas.width !== nextW || canvas.height !== nextH)) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
       }
 
       function drawCandlestickChart() {
         const canvas = document.getElementById("priceCanvas");
         if (!canvas) return;
+        if (canvas.width === 0 || canvas.height === 0) {
+          resizeChartCanvas();
+        }
         const ctx = canvas.getContext("2d");
+        if (!ctx) return;
         const dpr = window.devicePixelRatio || 1;
-        const w = canvas.width / dpr;
-        const h = canvas.height / dpr;
-        if (w <= 0 || h <= 0) return;
+        let w = canvas.width / dpr;
+        let h = canvas.height / dpr;
+        if (w <= 0 || h <= 0) {
+          w = 340;
+          h = 255;
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
 
         ctx.save();
-        ctx.scale(dpr, dpr);
-        ctx.clearRect(0, 0, w, h);
+        try {
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, w, h);
 
         const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
         const md = state.market[pair.id];
@@ -5043,7 +5058,9 @@
           ctx.fillText(hitTag, 14, 21);
         }
 
-        ctx.restore();
+        } finally {
+          ctx.restore();
+        }
       }
 
       function drawHorizontalTag(ctx, plotW, axisW, y, label, strokeCol, textCol, showAxisPill, pillShort, labelY, pillY) {
@@ -5424,7 +5441,11 @@
           setInterval(tickSimulator, 1800);
           setInterval(() => syncBinanceData(false), 30000);
 
-          setTimeout(() => syncBinanceData(false), 120);
+          setTimeout(() => {
+            resizeChartCanvas();
+            scheduleChartDraw();
+            syncBinanceData(false);
+          }, 120);
         } catch (err) {
           console.error("Bootstrap recovery:", err);
         }
