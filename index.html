@@ -726,7 +726,7 @@
             <span id="heroTrendBadge" class="badge b-gray mono">4H BEARISH</span>
           </div>
           <div style="font-size:11px; color:var(--muted); margin-top:2px;" class="mono">
-            Live: <strong id="heroPrice" style="color:#fff;">$--.--</strong> (<span id="heroChg">0.00%</span>)
+            Live: <strong id="heroPrice" style="color:#fff;">$--.--</strong> (<span id="heroChg">0.00%</span>) • Vol: <strong id="heroLiveVol" style="color:#7dd3fc;">--</strong> (<span id="heroVolRatio" style="color:#fcd34d;">1.00x</span>)
           </div>
         </div>
 
@@ -751,6 +751,7 @@
           <button id="ovEma9" class="ov-p on-sky mono" onclick="toggleOverlay('ema9')">9 EMA</button>
           <button id="ovEma20" class="ov-p on-amber mono" onclick="toggleOverlay('ema20')">20 EMA</button>
           <button id="ovVwap" class="ov-p on-purple mono" onclick="toggleOverlay('vwap')">VWAP</button>
+          <button id="ovVol" class="ov-p on-sky mono" onclick="toggleOverlay('volume')">Vol</button>
           <button id="ovLevels" class="ov-p on-green mono" onclick="toggleOverlay('levels')">S/R Zones</button>
           <button id="ovTradeLines" class="ov-p on-green mono" onclick="toggleOverlay('tradeLines')">SL/TP</button>
         </div>
@@ -809,7 +810,8 @@
             <span id="setupAiRegimeBadge" class="badge b-sky mono">SCANNING</span>
           </div>
           <div id="setupAiImportant" style="font-size:11px; color:#e2e8f0; margin-top:3px; line-height:1.35;">Market aur trade behaviour analyze ho raha hai...</div>
-          <div id="setupAiLastChange" class="mono" style="font-size:10px; color:#fcd34d; margin-top:3px;">Latest Improvement: Baseline Active</div>
+          <div id="setupAiAnalyzedCount" class="mono" style="font-size:10.5px; color:#6ee7b7; font-weight:800; margin-top:3px;">📊 Background Analyzed: 0 Trades (0 Live • 0 Shadow) • 0 Scans</div>
+          <div id="setupAiLastChange" class="mono" style="font-size:10px; color:#fcd34d; margin-top:2px;">Latest Improvement: Baseline Active</div>
         </div>
 
         <!-- Live Binance Futures Microstructure & MTF Sniper Strip -->
@@ -818,7 +820,15 @@
             <span style="font-size:10px; font-weight:900; color:#d8b4fe;">🏛️ FUTURES MICROSTRUCTURE &amp; MTF</span>
             <span id="sniperScoreBadge" class="badge b-amber mono">SNIPER 0/100</span>
           </div>
-          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; font-size:10px;">
+          <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:5px; font-size:10px;">
+            <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
+              <span style="color:var(--dim); font-size:9px;">LIVE VOLUME (CANDLE)</span><br>
+              <strong id="futLiveVolVal" style="color:#7dd3fc;">--</strong>
+            </div>
+            <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
+              <span style="color:var(--dim); font-size:9px;">CVD DELTA</span><br>
+              <strong id="futCvdVal" style="color:#fff;">--</strong>
+            </div>
             <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
               <span style="color:var(--dim); font-size:9px;">OPEN INTEREST</span><br>
               <strong id="futOiVal" style="color:#fff;">--</strong>
@@ -826,10 +836,6 @@
             <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
               <span style="color:var(--dim); font-size:9px;">FUNDING RATE</span><br>
               <strong id="futFundVal" style="color:#fff;">--</strong>
-            </div>
-            <div style="background:rgba(0,0,0,0.32); padding:5px 6px; border-radius:7px;">
-              <span style="color:var(--dim); font-size:9px;">CVD DELTA</span><br>
-              <strong id="futCvdVal" style="color:#fff;">--</strong>
             </div>
           </div>
           <div id="mtfStatusLine" style="font-size:10px; color:#cbd5e1; margin-top:5px;">1H: -- • 15M Sweep: -- • 5M BOS: --</div>
@@ -1253,9 +1259,11 @@
           ema9: true,
           ema20: true,
           vwap: true,
+          volume: true,
           levels: true,
           tradeLines: true
         },
+        scanCycles: 0,
         market: {},
         analyses: {},
         analysesByMode: { 6: {}, 5: {} },
@@ -2337,11 +2345,32 @@
       }
 
       function calcVWAP(candles) {
+        if (!Array.isArray(candles) || candles.length === 0) return [];
         let pv = 0;
         let v = 0;
+        let currentDayKey = "";
+
         return candles.map(c => {
-          const typ = (c.high + c.low + c.close) / 3;
-          const vol = Math.max(c.volume || 1, 0.0001);
+          const ts = Number(c.time || Date.now());
+          let dayKey = "";
+          try {
+            dayKey = new Date(ts).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+          } catch (e) {
+            dayKey = new Date(ts).toISOString().slice(0, 10);
+          }
+
+          // Reset cumulative VWAP at start of each trading day (matches TradingView Session VWAP)
+          if (dayKey && dayKey !== currentDayKey) {
+            currentDayKey = dayKey;
+            pv = 0;
+            v = 0;
+          }
+
+          const h = Number(c.high || c.close || 0);
+          const l = Number(c.low || c.close || 0);
+          const cl = Number(c.close || 0);
+          const typ = (h + l + cl) / 3;
+          const vol = Math.max(Number(c.volume || 0), 0.0001);
           pv += typ * vol;
           v += vol;
           return pv / v;
@@ -2956,6 +2985,8 @@
           slPct,
           tp1Pct,
           tp2Pct,
+          liveBarVolume: Number(liveBar.volume || 0),
+          liveVolRatio: Number((liveBar.volume / Math.max(avgVol, 0.0001)).toFixed(2)),
           volumeRatio: Number(maxVolRatio.toFixed(2)),
           srAtrRoom: Number(((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)).toFixed(2)),
           emaStretchAtr: Number(emaStretch.toFixed(2)),
@@ -2973,6 +3004,9 @@
       // =========================================================================
       let lastCacheSaveTs = 0;
       function onMarketTick() {
+        if (state.isLiveFeed) {
+          state.scanCycles = (state.scanCycles || 0) + 1;
+        }
         // 1. Evaluate BOTH modes for every pair simultaneously in background
         PAIRS.forEach(pair => {
           const md = state.market[pair.id];
@@ -3691,16 +3725,48 @@
           }
         }
 
+        // Update Live Volume in Chart Header & Futures Strip
+        function fmtCompactVol(v) {
+          const n = Number(v || 0);
+          if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+          if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+          if (n >= 1e3) return (n / 1e3).toFixed(2) + "K";
+          return n.toFixed(2);
+        }
+        const liveVolStr = fmtCompactVol(an.liveBarVolume);
+        const volRatioNum = Number(an.volumeRatio || 1.0);
+        const heroVolEl = document.getElementById("heroLiveVol");
+        const heroVolRatEl = document.getElementById("heroVolRatio");
+        const futVolEl = document.getElementById("futLiveVolVal");
+        if (heroVolEl) heroVolEl.textContent = liveVolStr;
+        if (heroVolRatEl) {
+          heroVolRatEl.textContent = `${volRatioNum.toFixed(2)}x`;
+          heroVolRatEl.style.color = volRatioNum >= 1.25 ? "#34d399" : (volRatioNum < 0.85 ? "#fb7185" : "#fcd34d");
+        }
+        if (futVolEl) {
+          futVolEl.textContent = `${liveVolStr} (${volRatioNum.toFixed(2)}x avg)`;
+          futVolEl.className = volRatioNum >= 1.25 ? "t-green" : (volRatioNum < 0.85 ? "t-red" : "t-sky");
+        }
+
         // Compact AI Market + Trade Behaviour Strip on Setup Tab
         const aiRegEl = document.getElementById("setupAiRegimeBadge");
         const aiImpEl = document.getElementById("setupAiImportant");
+        const aiCntEl = document.getElementById("setupAiAnalyzedCount");
         const aiChgEl = document.getElementById("setupAiLastChange");
         if (aiRegEl && aiImpEl && aiChgEl) {
           const mb = state.marketBehaviour || {};
           const pol = state.aiPolicy || {};
+          const liveTradesCnt = state.history.length;
+          const shadowTradesCnt = (state.shadowHistory || []).length;
+          const totalAnalyzedTrades = liveTradesCnt + shadowTradesCnt;
+          const scanCnt = state.scanCycles || 0;
+
           aiRegEl.textContent = mb.regime || "SCANNING";
           aiRegEl.className = `badge mono ${mb.regime === "CLEAN TRENDING" ? "b-green" : (mb.regime === "HIGH SL-HUNT / TRAP" ? "b-red" : "b-sky")}`;
           aiImpEl.textContent = pol.importantNow || mb.importantNow || "Market behaviour scan ho raha hai...";
+          if (aiCntEl) {
+            aiCntEl.textContent = `📊 Background Analyzed: ${totalAnalyzedTrades} Trades (${liveTradesCnt} Live • ${shadowTradesCnt} Shadow) • ${scanCnt} Scans`;
+          }
           const latestImp = Array.isArray(pol.improvementLog) && pol.improvementLog.length ? pol.improvementLog[0] : null;
           aiChgEl.textContent = latestImp
             ? `Latest Upgrade: ${latestImp.change} (${latestImp.pnlImpact})`
@@ -4002,8 +4068,9 @@
           aiBadge.textContent = p.adaptCount > 0 ? `TUNED v${p.adaptCount}` : (mb.regime || "ACTIVE");
           const shdActive = (state.shadowHistory || []).filter(t => t.status === "ACTIVE").length;
           const shdClosed = (state.shadowHistory || []).filter(t => t.status !== "ACTIVE").length;
+          const totalAnalyzedAll = state.history.length + (state.shadowHistory || []).length;
           const netP = Number(p.netPnlPct || 0);
-          aiMetrics.textContent = `Vol: ${effVol}x • S/R: ${effSr}x ATR • Win Floor: ${effProb}% • Net P&L: ${netP >= 0 ? "+" : ""}${netP.toFixed(2)}% (PF ${Number(p.profitFactor || 0).toFixed(2)}) • Shadow: ${shdClosed}C/${shdActive}L`;
+          aiMetrics.textContent = `Analyzed: ${totalAnalyzedAll} Trades (${state.history.length} Live + ${shdClosed}C/${shdActive}L Shadow) • Vol: ${effVol}x • S/R: ${effSr}x ATR • Win Floor: ${effProb}% • Net P&L: ${netP >= 0 ? "+" : ""}${netP.toFixed(2)}% (PF ${Number(p.profitFactor || 0).toFixed(2)})`;
 
           if (aiMktNote) {
             aiMktNote.textContent = `[${mb.regime || "SCANNING"}] ${mb.note || "Market behaviour analyze ho raha hai."}`;
@@ -4387,6 +4454,19 @@
         const stepX = plotW / count;
         const bodyW = Math.max(3, stepX * 0.6);
 
+        // Subtle Volume Histogram Bars at bottom of chart
+        if (state.overlays.volume !== false) {
+          const maxVol = Math.max(...candles.map(c => Number(c.volume || 0)), 0.0001);
+          const maxVolBarH = plotH * 0.18;
+          candles.forEach((c, idx) => {
+            const xc = idx * stepX + stepX / 2;
+            const bull = c.close >= c.open;
+            const vh = (Number(c.volume || 0) / maxVol) * maxVolBarH;
+            ctx.fillStyle = bull ? "rgba(16, 185, 129, 0.22)" : "rgba(244, 63, 94, 0.22)";
+            ctx.fillRect(xc - bodyW / 2, plotH - vh, bodyW, vh);
+          });
+        }
+
         candles.forEach((c, idx) => {
           const xc = idx * stepX + stepX / 2;
           const bull = c.close >= c.open;
@@ -4607,6 +4687,7 @@
           ema9: ["ovEma9", "on-sky"],
           ema20: ["ovEma20", "on-amber"],
           vwap: ["ovVwap", "on-purple"],
+          volume: ["ovVol", "on-sky"],
           levels: ["ovLevels", "on-green"],
           tradeLines: ["ovTradeLines", "on-green"]
         };
@@ -4822,6 +4903,7 @@
           ema9: ["ovEma9", "on-sky"],
           ema20: ["ovEma20", "on-amber"],
           vwap: ["ovVwap", "on-purple"],
+          volume: ["ovVol", "on-sky"],
           levels: ["ovLevels", "on-green"],
           tradeLines: ["ovTradeLines", "on-green"]
         };
