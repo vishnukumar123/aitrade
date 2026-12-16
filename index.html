@@ -1261,7 +1261,7 @@
       const STORAGE_KEY = "inst_smc_permanent_vault_v5";
       const COOLDOWN_KEY = "inst_smc_cooldowns_v5";
       const UI_PREF_KEY = "inst_smc_ui_prefs_v5";
-      const MARKET_CACHE_KEY = "inst_smc_market_cache_v5";
+      const MARKET_CACHE_KEY = "inst_smc_market_cache_v6";
       const AI_POLICY_KEY = "inst_smc_ai_policy_v6";
       const SHADOW_VAULT_KEY = "inst_smc_shadow_vault_v6";
       // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
@@ -2126,11 +2126,14 @@
         }
       }
 
-      function getIstDayStartMs(nowMs = Date.now()) {
-        // 00:00 IST == 18:30 UTC of previous day (matches India IST session day)
-        const offsetMs = 5.5 * 3600 * 1000;
-        const istDayMs = Math.floor((nowMs + offsetMs) / 86400000) * 86400000;
-        return istDayMs - offsetMs;
+      function getKlineLimitForInterval(interval, fallback = 100) {
+        // Always fetch LATEST candles ending right now (NO startTime cap!) so chart never loads stale morning data
+        if (interval === "1m") return 360;
+        if (interval === "5m") return 300;  // 25 hours -> covers full 00:00 UTC session right up to live candle
+        if (interval === "15m") return 120; // 30 hours -> covers full session right up to live candle
+        if (interval === "1h") return 48;   // 48 hours -> covers full session right up to live candle
+        if (interval === "4h") return 32;
+        return Math.max(fallback, 100);
       }
 
       function mapBinanceKlineRows(raw) {
@@ -2152,42 +2155,22 @@
       }
 
       async function fetchKlines(symbol, interval, limit = 85) {
-        const dayStartMs = getIstDayStartMs(Date.now());
-        const sessionLimit = Math.max(limit, 140);
-        const fapiSessionUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${dayStartMs}&limit=${sessionLimit}`;
-        const fapiRecentUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
-
-        try {
-          const fRes = await fetch(fapiSessionUrl);
-          if (fRes.ok) {
-            const fRaw = await fRes.json();
-            if (Array.isArray(fRaw) && fRaw.length >= 12) {
-              return mapBinanceKlineRows(fRaw);
-            }
-          }
-        } catch (e) {}
-
-        try {
-          const fRecentRes = await fetch(fapiRecentUrl);
-          if (fRecentRes.ok) {
-            const fRecentRaw = await fRecentRes.json();
-            if (Array.isArray(fRecentRaw) && fRecentRaw.length > 10) {
-              return mapBinanceKlineRows(fRecentRaw);
-            }
-          }
-        } catch (e) {}
-
-        const endpoints = [
-          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&startTime=${dayStartMs}&limit=${sessionLimit}`,
-          `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+        const reqLimit = getKlineLimitForInterval(interval, limit);
+        const sources = [
+          { source: "fapi", url: `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${reqLimit}` },
+          { source: "spot", url: `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${reqLimit}` },
+          { source: "spot", url: `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${reqLimit}` }
         ];
-        for (const url of endpoints) {
+
+        for (const item of sources) {
           try {
-            const res = await fetch(url);
+            const res = await fetch(item.url);
             if (!res.ok) continue;
             const raw = await res.json();
             if (Array.isArray(raw) && raw.length > 10) {
-              return mapBinanceKlineRows(raw);
+              const rows = mapBinanceKlineRows(raw);
+              rows._feedSource = item.source;
+              return rows;
             }
           } catch (e) {}
         }
@@ -2242,6 +2225,7 @@
 
       async function fetchTicker24h(symbol) {
         const endpoints = [
+          `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol}`,
           `https://api.binance.com/api/v3/ticker/24hr?symbol=${symbol}`,
           `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${symbol}`
         ];
@@ -2292,6 +2276,7 @@
               const [kl15, kl1h, kl4] = mtfPack || [];
               state.market[pair.id] = {
                 isLive: true,
+                feedSource: kl._feedSource || "fapi",
                 timeframeSynced: true,
                 price: last.close,
                 change24h: tk ? tk.change24h : ((last.close - kl[0].open) / kl[0].open) * 100,
@@ -2319,7 +2304,7 @@
             txt.textContent = "Live Binance";
             txt.className = "t-green";
           }
-          startWebSocket();
+          startWebSocket(false);
         } else {
           state.isLiveFeed = false;
           if (dot) dot.style.background = "#f59e0b";
@@ -2329,70 +2314,93 @@
           }
         }
 
-        onMarketTick();
+        onMarketTick(true);
         if (connected) {
           runAutoCatchup("Live Sync");
         }
       }
 
-      function startWebSocket() {
+      function attachKlineSocket(url, feedSource, keyProp) {
+        const ws = new WebSocket(url);
+        state[keyProp] = ws;
+        ws.onmessage = (ev) => {
+          try {
+            const payload = JSON.parse(ev.data);
+            if (!payload || !payload.data || !payload.data.k) return;
+            const k = payload.data.k;
+            const pair = PAIRS.find(p => p.symbol === k.s);
+            if (!pair || !state.market[pair.id]) return;
+
+            const md = state.market[pair.id];
+            // Only accept ticks from the SAME feed (Futures or Spot) that built this coin's candles
+            if (md.feedSource && md.feedSource !== feedSource) return;
+
+            const wsVol = parseFloat(k.v) || 0;
+            const wsBuy = parseFloat(k.V);
+            const wsBuyVol = isNaN(wsBuy) ? wsVol * 0.5 : wsBuy;
+            const bar = {
+              time: Number(k.t),
+              open: parseFloat(k.o),
+              high: parseFloat(k.h),
+              low: parseFloat(k.l),
+              close: parseFloat(k.c),
+              volume: wsVol,
+              takerBuyVol: wsBuyVol,
+              delta: wsBuyVol - (wsVol - wsBuyVol)
+            };
+            if (!bar.close || isNaN(bar.close) || bar.close <= 0) return;
+
+            const arr = md.candles;
+            if (!Array.isArray(arr) || !arr.length) return;
+            const lastBar = arr[arr.length - 1];
+
+            // Ignore out-of-order old timestamps or impossible glitch spikes
+            if (bar.time < lastBar.time) return;
+            if (lastBar.close > 0 && Math.abs(bar.close - lastBar.close) / lastBar.close > 0.12) return;
+
+            md.isLive = true;
+            md.timeframeSynced = true;
+            state.isLiveFeed = true;
+            md.price = bar.close;
+            if (bar.high > md.high24h) md.high24h = bar.high;
+            if (bar.low < md.low24h) md.low24h = bar.low;
+
+            if (lastBar.time === bar.time) {
+              arr[arr.length - 1] = bar;
+            } else {
+              arr.push(bar);
+              if (arr.length > 360) arr.shift();
+            }
+
+            onMarketTick();
+          } catch (err) {}
+        };
+      }
+
+      function startWebSocket(forceReconnect = false) {
         try {
-          if (state.ws) {
-            state.ws.close();
-            state.ws = null;
+          const fapiPairs = PAIRS.filter(p => (state.market[p.id]?.feedSource || "fapi") === "fapi");
+          const spotPairs = PAIRS.filter(p => (state.market[p.id]?.feedSource || "fapi") !== "fapi");
+          const sig = `${state.timeframe}|F:${fapiPairs.map(p => p.symbol).join(",")}|S:${spotPairs.map(p => p.symbol).join(",")}`;
+
+          const fOpen = !fapiPairs.length || (state.ws && state.ws.readyState <= 1);
+          const sOpen = !spotPairs.length || (state.wsSpot && state.wsSpot.readyState <= 1);
+          if (!forceReconnect && state._wsSig === sig && fOpen && sOpen) {
+            return; // Already connected to the exact right streams — no unnecessary reset!
           }
-          const streams = PAIRS.map(p => `${p.symbol.toLowerCase()}@kline_${state.timeframe}`).join("/");
-          const ws = new WebSocket(`wss://stream.binance.com:9443/stream?streams=${streams}`);
-          state.ws = ws;
+          state._wsSig = sig;
 
-          ws.onmessage = (ev) => {
-            try {
-              const payload = JSON.parse(ev.data);
-              if (!payload || !payload.data || !payload.data.k) return;
-              const k = payload.data.k;
-              const pair = PAIRS.find(p => p.symbol === k.s);
-              if (!pair || !state.market[pair.id]) return;
+          if (state.ws) { try { state.ws.close(); } catch (e) {} state.ws = null; }
+          if (state.wsSpot) { try { state.wsSpot.close(); } catch (e) {} state.wsSpot = null; }
 
-              const md = state.market[pair.id];
-              const wsVol = parseFloat(k.v) || 0;
-              const wsBuy = parseFloat(k.V);
-              const wsBuyVol = isNaN(wsBuy) ? wsVol * 0.5 : wsBuy;
-              const bar = {
-                time: Number(k.t),
-                open: parseFloat(k.o),
-                high: parseFloat(k.h),
-                low: parseFloat(k.l),
-                close: parseFloat(k.c),
-                volume: wsVol,
-                takerBuyVol: wsBuyVol,
-                delta: wsBuyVol - (wsVol - wsBuyVol)
-              };
-              if (!bar.close || isNaN(bar.close) || bar.close <= 0) return;
-
-              const prevArr = md.candles;
-              if (prevArr && prevArr.length && md.isLive) {
-                const refP = prevArr[prevArr.length - 1].close;
-                if (refP > 0 && Math.abs(bar.close - refP) / refP > 0.12) return;
-              }
-
-              md.isLive = true;
-              md.timeframeSynced = true;
-              state.isLiveFeed = true;
-              md.price = bar.close;
-              if (bar.high > md.high24h) md.high24h = bar.high;
-              if (bar.low < md.low24h) md.low24h = bar.low;
-
-              const arr = md.candles;
-              if (arr.length && arr[arr.length - 1].time === bar.time) {
-                arr[arr.length - 1] = bar;
-              } else {
-                arr.push(bar);
-                if (arr.length > 95) arr.shift();
-              }
-
-              onMarketTick();
-            } catch (err) {}
-          };
+          if (fapiPairs.length) {
+            const fStreams = fapiPairs.map(p => `${p.symbol.toLowerCase()}@kline_${state.timeframe}`).join("/");
+            attachKlineSocket(`wss://fstream.binance.com/stream?streams=${fStreams}`, "fapi", "ws");
+          }
+          if (spotPairs.length) {
+            const sStreams = spotPairs.map(p => `${p.symbol.toLowerCase()}@kline_${state.timeframe}`).join("/");
+            attachKlineSocket(`wss://stream.binance.com:9443/stream?streams=${sStreams}`, "spot", "wsSpot");
+          }
         } catch (e) {}
       }
 
@@ -2453,12 +2461,8 @@
 
         return candles.map(c => {
           const ts = Number(c.time || Date.now());
-          let dayKey = "";
-          try {
-            dayKey = new Date(ts).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-          } catch (e) {
-            dayKey = new Date(ts).toISOString().slice(0, 10);
-          }
+          // 00:00 UTC (05:30 AM IST) daily reset — matches Binance Futures, Delta Exchange & TradingView Crypto Session VWAP
+          const dayKey = new Date(ts).toISOString().slice(0, 10);
 
           // Reset cumulative VWAP at start of each trading day (matches TradingView Session VWAP)
           if (dayKey && dayKey !== currentDayKey) {
@@ -4959,15 +4963,34 @@
             if (state.overlays.vwap) drawIndicatorLine(an.vwapArr, "#c084fc");
           }
 
+          // Non-overlapping label trackers
+          const usedLeftYs = (!activeTrade && recentClosedForPair) ? [20] : [];
+          const usedRightYs = [];
+          const livePreviewY = Math.max(12, Math.min(plotH - 22, toY(Number(md.price || candles[candles.length - 1].close))));
+          usedRightYs.push(livePreviewY, livePreviewY + 14);
+          const placeY = (rawY, arr, minGap, minB, maxB) => {
+            let y = Math.max(minB, Math.min(maxB, rawY));
+            for (let t = 0; t < 8; t++) {
+              const hit = arr.find(oy => Math.abs(oy - y) < minGap);
+              if (hit === undefined) break;
+              y = y >= hit ? y + minGap : y - minGap;
+              y = Math.max(minB, Math.min(maxB, y));
+            }
+            arr.push(y);
+            return y;
+          };
+
           // 5. Support & Resistance Lines (if within visible range)
           if (state.overlays.levels && an) {
             if (an.resistance >= minP && an.resistance <= maxP) {
               const resY = toY(an.resistance);
-              drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}`, "rgba(244,63,94,0.65)", "#fb7185", false, null, resY - 3, null);
+              const lY = placeY(resY - 3, usedLeftYs, 13, 12, plotH - 6);
+              drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}`, "rgba(244,63,94,0.65)", "#fb7185", false, null, lY, null);
             }
             if (an.support >= minP && an.support <= maxP) {
               const supY = toY(an.support);
-              drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}`, "rgba(16,185,129,0.65)", "#34d399", false, null, supY - 3, null);
+              const lY = placeY(supY - 3, usedLeftYs, 13, 12, plotH - 6);
+              drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}`, "rgba(16,185,129,0.65)", "#34d399", false, null, lY, null);
             }
           }
 
@@ -4982,7 +5005,9 @@
             tLevels.forEach(lv => {
               if (lv.p >= minP && lv.p <= maxP) {
                 const y = toY(lv.p);
-                drawHorizontalTag(ctx, plotW, axisW, y, lv.lbl, lv.col, lv.txt, true, lv.sh, y - 3, y);
+                const lY = placeY(y - 3, usedLeftYs, 13, 12, plotH - 6);
+                const pY = placeY(y, usedRightYs, 15, 9, plotH - 9);
+                drawHorizontalTag(ctx, plotW, axisW, y, lv.lbl, lv.col, lv.txt, true, lv.sh, lY, pY);
               }
             });
           }
@@ -5101,6 +5126,7 @@
             state.market[p.id].timeframeSynced = false;
           }
         });
+        state._wsSig = "";
         saveUiPrefs();
         updateClockAndCountdown();
         renderAll();
