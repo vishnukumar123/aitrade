@@ -1948,6 +1948,7 @@
         saveAiPolicy();
       }
 
+      const ALERT_SEEN_KEY = "inst_smc_alert_seen_v1";
       let lastVaultPersistTs = 0;
       function savePermanentVault(force = false) {
         try {
@@ -1955,6 +1956,13 @@
           const serialized = JSON.stringify(state.history);
           localStorage.setItem(STORAGE_KEY, serialized);
           localStorage.setItem(COOLDOWN_KEY, JSON.stringify(state.cooldowns));
+          try {
+            const seenPack = {
+              fb: Object.fromEntries(Object.entries(state.alertedFakeBreakouts || {}).slice(-80)),
+              cdl: Object.fromEntries(Object.entries(state.alertedCandles || {}).slice(-80))
+            };
+            localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(seenPack));
+          } catch (eSeen) {}
           saveUiPrefs();
           saveAiPolicy();
           if (force || now - lastVaultPersistTs > 15000) {
@@ -1998,6 +2006,16 @@
           const cdRaw = localStorage.getItem(COOLDOWN_KEY);
           if (cdRaw) state.cooldowns = JSON.parse(cdRaw);
         } catch (e) {}
+        try {
+          const seenRaw = localStorage.getItem(ALERT_SEEN_KEY);
+          if (seenRaw) {
+            const sp = JSON.parse(seenRaw);
+            if (sp && typeof sp === "object") {
+              if (sp.fb && typeof sp.fb === "object") state.alertedFakeBreakouts = sp.fb;
+              if (sp.cdl && typeof sp.cdl === "object") state.alertedCandles = sp.cdl;
+            }
+          }
+        } catch (eSeenLoad) {}
 
         loadIndexedDB();
       }
@@ -3497,6 +3515,7 @@
         const fbKey = `FB_${an.pairId}_${an.timeframe}_${an.candleTime}`;
         if (state.alertedFakeBreakouts[fbKey]) return;
         state.alertedFakeBreakouts[fbKey] = true;
+        savePermanentVault(false);
 
         playChime("fake_breakout");
         vibrateDevice([120, 60, 120, 60, 240]);
@@ -4798,33 +4817,44 @@
         const candles = md.candles.slice(startIdx);
 
         const activeTrade = state.history.find(t => t.pairId === pair.id && t.status === "ACTIVE");
-        const latestClosedForPair = state.history.find(t => t.pairId === pair.id && t.status !== "ACTIVE");
-        const levelRef = activeTrade || latestClosedForPair || (an && an.isConfirmed ? an : null);
+        const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
+        const recentClosedForPair = state.history.find(
+          t => t.pairId === pair.id && t.status !== "ACTIVE" && Number(t.hitTime || t.timestamp || 0) >= twoHoursAgo
+        );
+        const levelRef = activeTrade || recentClosedForPair || (an && an.isConfirmed ? an : null);
 
-        let minP = Math.min(...candles.map(c => c.low));
-        let maxP = Math.max(...candles.map(c => c.high));
+        const rawCandleMin = Math.min(...candles.map(c => c.low));
+        const rawCandleMax = Math.max(...candles.map(c => c.high));
+        const baseSpan = Math.max(rawCandleMax - rawCandleMin, md.price * 0.0025);
+        const maxAllowedSpan = baseSpan * 2.1;
+
+        let minP = rawCandleMin;
+        let maxP = rawCandleMax;
+
+        function tryExpandRange(lo, hi) {
+          const candMin = Math.min(minP, lo);
+          const candMax = Math.max(maxP, hi);
+          if ((candMax - candMin) <= maxAllowedSpan) {
+            minP = candMin;
+            maxP = candMax;
+          }
+        }
 
         if (state.overlays.vwap && an && Array.isArray(an.vwapArr) && an.vwapArr.length) {
           const vwapSlice = an.vwapArr.slice(startIdx).filter(v => typeof v === "number" && !isNaN(v) && v > 0);
           if (vwapSlice.length) {
-            minP = Math.min(minP, ...vwapSlice);
-            maxP = Math.max(maxP, ...vwapSlice);
+            tryExpandRange(Math.min(...vwapSlice), Math.max(...vwapSlice));
           }
         }
 
         if (state.overlays.levels && an) {
-          minP = Math.min(minP, an.support);
-          maxP = Math.max(maxP, an.resistance);
+          tryExpandRange(an.support, an.resistance);
         }
 
-        // Keep chart scale centered on recent candles & VWAP so candles stay crisp and readable
-        const candleOnlySpan = Math.max(maxP - minP, md.price * 0.0025);
         if (state.overlays.tradeLines && levelRef) {
-          const maxStretch = candleOnlySpan * 1.45;
           const lowCandidate = Math.min(levelRef.stopLoss, levelRef.target1, levelRef.target2);
           const highCandidate = Math.max(levelRef.stopLoss, levelRef.target1, levelRef.target2);
-          if (minP - lowCandidate <= maxStretch) minP = Math.min(minP, lowCandidate);
-          if (highCandidate - maxP <= maxStretch) maxP = Math.max(maxP, highCandidate);
+          tryExpandRange(lowCandidate, highCandidate);
         }
 
         const vwapBadgeEl = document.getElementById("liveVwapValBadge");
