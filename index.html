@@ -1262,7 +1262,7 @@
       const COOLDOWN_KEY = "inst_smc_cooldowns_v5";
       const UI_PREF_KEY = "inst_smc_ui_prefs_v5";
       const MARKET_CACHE_KEY = "inst_smc_market_cache_v6";
-      const AI_POLICY_KEY = "inst_smc_ai_policy_v6";
+      const AI_POLICY_KEY = "inst_smc_ai_policy_v7";
       const SHADOW_VAULT_KEY = "inst_smc_shadow_vault_v6";
       // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
       const ROUND_TRIP_COST_PCT = 0.12;
@@ -1312,13 +1312,13 @@
           bonusWinProb: 0,
           bonusVolRatio: 0,
           bonusSrAtr: 0,
-          emaStretchCap: 2.4,
+          emaStretchCap: 3.0,
           revengeCooldownMins: 15,
           blockedSessions: [],
           blockedDirections: [],
           lossDnaBlacklist: [],
           profitDnaWhitelist: [],
-          minSniperScoreAPlus: 68,
+          minSniperScoreAPlus: 66,
           minSniperScoreSmc: 60,
           targetWinRatePct: 80,
           currentWinRatePct: 0,
@@ -1524,8 +1524,8 @@
                 ...parsed,
                 blockedSessions: [],
                 blockedDirections: [],
-                emaStretchCap: Math.max(2.0, Number(parsed.emaStretchCap || 2.4)),
-                minSniperScoreAPlus: Math.min(72, Number(parsed.minSniperScoreAPlus || 68)),
+                emaStretchCap: Math.max(2.4, Number(parsed.emaStretchCap || 3.0)),
+                minSniperScoreAPlus: Math.min(72, Number(parsed.minSniperScoreAPlus || 66)),
                 minSniperScoreSmc: Math.min(64, Number(parsed.minSniperScoreSmc || 60))
               };
             }
@@ -1542,7 +1542,7 @@
         p.bonusWinProb = Math.max(0, Math.min(12, Math.round(Number(p.bonusWinProb || 0))));
         p.bonusVolRatio = Number(Math.max(0, Math.min(0.65, Number(p.bonusVolRatio || 0))).toFixed(2));
         p.bonusSrAtr = Number(Math.max(0, Math.min(0.55, Number(p.bonusSrAtr || 0))).toFixed(2));
-        p.emaStretchCap = Number(Math.max(1.65, Math.min(2.60, Number(p.emaStretchCap || 2.40))).toFixed(2));
+        p.emaStretchCap = Number(Math.max(2.20, Math.min(3.40, Number(p.emaStretchCap || 3.00))).toFixed(2));
         p.revengeCooldownMins = Math.max(15, Math.min(60, Math.round(Number(p.revengeCooldownMins || 15))));
         if (!Array.isArray(p.blockedSessions)) p.blockedSessions = [];
         if (!Array.isArray(p.blockedDirections)) p.blockedDirections = [];
@@ -1574,8 +1574,8 @@
         let trapCount = 0, chopCount = 0, trendCount = 0, bigVolCount = 0;
         list.forEach(an => {
           if (an.slHuntingActive || an.fakeBreakoutDetected) trapCount++;
-          if (an.moveRatio < 0.78 || !an.srRoomClear) chopCount++;
-          if (an.score >= 5 && !an.slHuntingActive && !an.fakeBreakoutDetected && an.moveRatio >= 0.85) trendCount++;
+          if (an.moveRatio < 0.72 && an.score < 5) chopCount++;
+          if (an.score >= 5 && !an.slHuntingActive && !an.fakeBreakoutDetected && an.moveRatio >= 0.75) trendCount++;
           if (an.isBigMove) bigVolCount++;
         });
 
@@ -1839,8 +1839,8 @@
         const oldVol = Number(state.aiPolicy.bonusVolRatio || 0);
         const oldSr = Number(state.aiPolicy.bonusSrAtr || 0);
         const oldProb = Number(state.aiPolicy.bonusWinProb || 0);
-        const oldStretch = Number(state.aiPolicy.emaStretchCap || 2.4);
-        const oldSniperA = Number(state.aiPolicy.minSniperScoreAPlus || 68);
+        const oldStretch = Number(state.aiPolicy.emaStretchCap || 3.0);
+        const oldSniperA = Number(state.aiPolicy.minSniperScoreAPlus || 66);
 
         const candidates = [];
 
@@ -2652,7 +2652,7 @@
         const cBbLower = bbClosed.lower[cLen - 1];
 
         const entry = liveBar.close;
-        const { resistance, support } = detectSupportResistance(closedBars, entry, atr);
+        const { resistance, support, openSkyUp, openSkyDown } = detectSupportResistance(closedBars, entry, atr);
         const distToRes = Math.max(0, resistance - entry);
         const distToSup = Math.max(0, entry - support);
         const resDistPct = ((distToRes / entry) * 100).toFixed(2);
@@ -2743,8 +2743,8 @@
 
         // 7 Fixed Pillars for Mode 3: EMA(9/20) + VWAP + Breakout Close + S/R + Volume + BB + RSI + ATR Targets
         const srPass = isLong
-          ? (distToRes >= atr * 0.50 && entry >= support * 0.999)
-          : (distToSup >= atr * 0.50 && entry <= resistance * 1.001);
+          ? ((openSkyUp || distToRes >= atr * 0.50) && entry >= support * 0.999)
+          : ((openSkyDown || distToSup >= atr * 0.50) && entry <= resistance * 1.001);
         const volPass = maxVolRatio >= 1.10;
         const bbPass = isLong
           ? (curr.close >= cBbMid && entry <= cBbUpper * 1.008)
@@ -2908,6 +2908,7 @@
       }
 
       // Detect Major Swing Support & Resistance Zones from historical pivots
+      // Recognizes Open-Sky Breakouts/Breakdowns so new-high rallies & new-low drops are NEVER blocked by fake nearby walls!
       function detectSupportResistance(closedBars, currentPrice, atr) {
         const lookback = closedBars.slice(-55);
         const swingHighs = [];
@@ -2928,15 +2929,22 @@
         const aboveRes = swingHighs.filter(h => h > currentPrice * 1.0004).sort((a, b) => a - b);
         const belowSup = swingLows.filter(l => l < currentPrice * 0.9996).sort((a, b) => b - a);
 
-        const resistance = aboveRes.length
+        const openSkyUp = aboveRes.length === 0;
+        const openSkyDown = belowSup.length === 0;
+
+        const maxLookbackH = Math.max(...lookback.map(c => c.high), currentPrice);
+        const minLookbackL = Math.min(...lookback.map(c => c.low), currentPrice);
+
+        // If no overhead swing high exists, project clean breakout target room (+2.5 ATR) instead of a fake +0.25 ATR wall
+        const resistance = !openSkyUp
           ? aboveRes[0]
-          : Math.max(...lookback.map(c => c.high)) + atr * 0.25;
+          : Math.max(maxLookbackH, currentPrice) + atr * 2.5;
 
-        const support = belowSup.length
+        const support = !openSkyDown
           ? belowSup[0]
-          : Math.min(...lookback.map(c => c.low)) - atr * 0.25;
+          : Math.min(minLookbackL, currentPrice) - atr * 2.5;
 
-        return { resistance, support };
+        return { resistance, support, openSkyUp, openSkyDown };
       }
 
       function evaluatePair(pair, md, modeStrictness = state.strictness) {
@@ -2969,17 +2977,25 @@
         const cVwap = vwapArr[cLen - 1];
         const prevVwap = vwapArr[Math.max(0, cLen - 2)];
 
-        // 1. 4H Macro Bias
+        // 1. 4H + 1H Higher-Timeframe Macro Bias (1H catches fresh V-reversal rallies without 3-day 4H lag!)
         const c4h = md.candles4h || closedBars;
         const closes4h = c4h.map(c => c.close);
         const ema4h20 = calcEMA(closes4h, 20);
         const last4h = c4h[c4h.length - 1];
-        const macroBull = last4h.close >= ema4h20[ema4h20.length - 1] * 0.9992;
-        const macroBear = !macroBull;
+        const macro4hBull = last4h.close >= ema4h20[ema4h20.length - 1] * 0.9992;
+        const macro4hBear = !macro4hBull;
+
+        const c1hPre = (md.candles1h && md.candles1h.length >= 12) ? md.candles1h.slice(0, -1) : closedBars;
+        const c1hPreCloses = c1hPre.map(c => c.close);
+        const ema1hPre20 = calcEMA(c1hPreCloses, 20);
+        const vwap1hPre = calcVWAP(c1hPre);
+        const last1hPre = c1hPre[c1hPre.length - 1];
+        const trend1hBull = last1hPre.close >= ema1hPre20[ema1hPre20.length - 1] * 0.9992 && last1hPre.close >= vwap1hPre[vwap1hPre.length - 1] * 0.9992;
+        const trend1hBear = last1hPre.close <= ema1hPre20[ema1hPre20.length - 1] * 1.0008 && last1hPre.close <= vwap1hPre[vwap1hPre.length - 1] * 1.0008;
 
         // 2. Support & Resistance Zones
         const entry = liveBar.close;
-        const { resistance, support } = detectSupportResistance(closedBars, entry, atr);
+        const { resistance, support, openSkyUp, openSkyDown } = detectSupportResistance(closedBars, entry, atr);
         const distToRes = Math.max(0, resistance - entry);
         const distToSup = Math.max(0, entry - support);
         const resDistPct = ((distToRes / entry) * 100).toFixed(2);
@@ -2999,15 +3015,18 @@
         const sweptLow = recent6.some(c => c.low <= swingLow * 1.002) || curr.close > cEma20;
         const sweptHigh = recent6.some(c => c.high >= swingHigh * 0.998) || curr.close < cEma20;
 
-        // 4. Direction Selection
+        // 4. Direction Selection & Effective Macro Trend
         const bullStack = cEma9 >= cEma20 * 0.999 && (curr.close >= cEma20 * 0.999 || curr.close >= cVwap * 0.999);
         const bearStack = cEma9 <= cEma20 * 1.001 && (curr.close <= cEma20 * 1.001 || curr.close <= cVwap * 1.001);
-        const bullScore = (macroBull ? 3.0 : 0) + (bullStack ? 2.5 : 0) + (curr.close >= cVwap * 0.999 ? 2.0 : 0) + (sweptLow ? 1.5 : 0);
-        const bearScore = (macroBear ? 3.0 : 0) + (bearStack ? 2.5 : 0) + (curr.close <= cVwap * 1.001 ? 2.0 : 0) + (sweptHigh ? 1.5 : 0);
 
-        const direction = isAPlus
-          ? (macroBull ? "LONG" : "SHORT")
-          : (bullScore >= bearScore ? "LONG" : "SHORT");
+        // HTF Bullish if 4H is bullish OR 1H + 5m EMA/VWAP cleanly flipped bullish (catches big V-reversals!)
+        const macroBull = macro4hBull || (trend1hBull && bullStack && curr.close >= cVwap * 0.9992);
+        const macroBear = macro4hBear || (trend1hBear && bearStack && curr.close <= cVwap * 1.0008);
+
+        const bullScore = (macro4hBull ? 2.5 : 0) + (trend1hBull ? 2.5 : 0) + (bullStack ? 2.5 : 0) + (curr.close >= cVwap * 0.999 ? 2.0 : 0) + (sweptLow ? 1.5 : 0);
+        const bearScore = (macro4hBear ? 2.5 : 0) + (trend1hBear ? 2.5 : 0) + (bearStack ? 2.5 : 0) + (curr.close <= cVwap * 1.001 ? 2.0 : 0) + (sweptHigh ? 1.5 : 0);
+
+        const direction = (bullScore >= bearScore) ? "LONG" : "SHORT";
         const isLong = direction === "LONG";
 
         // 5. Candle Anatomy & Volume Ratios
@@ -3115,13 +3134,15 @@
           }
         }
 
-        // 7. S/R Room Check (Incorporates both Trade Behaviour AI + Live Market Behaviour dynamic bonus)
+        // 7. S/R Room Check — Open-Sky Breakouts/Breakdowns ALWAYS have clear room!
         const aiPol = state.aiPolicy || {};
         const mb = state.marketBehaviour || {};
         const minSrAtr = isAPlus
           ? (0.42 + Math.min(0.15, Number(aiPol.bonusSrAtr || 0)) + Math.min(0.08, Number(mb.dynamicSrBonus || 0)))
           : 0.32;
-        const srRoomClear = isLong ? (distToRes >= atr * minSrAtr) : (distToSup >= atr * minSrAtr);
+        const srRoomClear = isLong
+          ? (openSkyUp || distToRes >= atr * minSrAtr)
+          : (openSkyDown || distToSup >= atr * minSrAtr);
 
         // 8. VWAP / Trend / Pullback / Momentum Checks
         const vwapAligned = isLong
@@ -3133,13 +3154,14 @@
           : (isLong ? (macroBull || curr.close >= cVwap * 0.998) : (macroBear || curr.close <= cVwap * 1.002));
 
         const emaStretch = Math.abs(entry - cEma9) / Math.max(atr, entry * 0.0005);
-        const maxStretchAllowed = Number(aiPol.emaStretchCap || 2.4);
+        const maxStretchAllowed = Number(aiPol.emaStretchCap || 3.0);
         const isOverextended = emaStretch > maxStretchAllowed;
 
-        const extremeBottomBlocked = !isLong && eqPct < 10;
-        const extremeTopBlocked = isLong && eqPct > 90;
+        // Only block extreme zone if trend & breakout momentum are ABSENT — never block a genuine trending breakout!
+        const extremeBottomBlocked = !isLong && eqPct < 6 && !openSkyDown && !bearStack;
+        const extremeTopBlocked = isLong && eqPct > 94 && !openSkyUp && !bullStack;
         const blockedByZone = extremeBottomBlocked || extremeTopBlocked;
-        const rsiSweetSpot = isLong ? (rsi >= 38 && rsi <= 78) : (rsi >= 22 && rsi <= 62);
+        const rsiSweetSpot = isLong ? (rsi >= 38 && rsi <= 84) : (rsi >= 16 && rsi <= 62);
 
         const holdsFollowThrough = isAPlus
           ? (doubleConfirmState === "CONFIRMED" && (isLong ? liveBar.close >= Math.min(curr.low, prev.open) * 0.9985 : liveBar.close <= Math.max(curr.high, prev.open) * 1.0015))
@@ -3209,8 +3231,10 @@
 
         const rules = [
           {
-            title: "1. 4H Macro Trend Alignment",
-            detail: macroBull ? "4H Trend Bullish (Above 20 EMA)" : "4H Trend Bearish (Below 20 EMA)",
+            title: "1. HTF (4H / 1H) Trend Alignment",
+            detail: isLong
+              ? (macro4hBull ? "4H + 1H Trend Bullish" : (macroBull ? "1H Bullish Reversal Above VWAP" : "HTF Bearish — Waiting"))
+              : (macro4hBear ? "4H + 1H Trend Bearish" : (macroBear ? "1H Bearish Reversal Below VWAP" : "HTF Bullish — Waiting")),
             pass: r1
           },
           {
@@ -3221,7 +3245,11 @@
           {
             title: "3. Support & Resistance (S/R) Room",
             detail: srRoomClear
-              ? `${isLong ? `Resistance $${fmt(resistance, pair.decimals)} (+${resDistPct}%)` : `Support $${fmt(support, pair.decimals)} (-${supDistPct}%)`} — Clear Room`
+              ? ((isLong && openSkyUp)
+                  ? `🚀 Open-Sky Breakout — Next Target Res $${fmt(resistance, pair.decimals)} (+${resDistPct}%)`
+                  : (!isLong && openSkyDown)
+                    ? `🚀 Open-Sky Breakdown — Next Target Sup $${fmt(support, pair.decimals)} (-${supDistPct}%)`
+                    : `${isLong ? `Resistance $${fmt(resistance, pair.decimals)} (+${resDistPct}%)` : `Support $${fmt(support, pair.decimals)} (-${supDistPct}%)`} — Clear Room`)
               : `Blocked: Price ${isLong ? `Resistance ($${fmt(resistance, pair.decimals)})` : `Support ($${fmt(support, pair.decimals)})`} ke bilkul paas hai`,
             pass: r3
           },
@@ -3377,12 +3405,12 @@
         const blList = Array.isArray(aiPol.lossDnaBlacklist) ? aiPol.lossDnaBlacklist : [];
         let lossDnaBlockedReason = "";
         for (const item of blList) {
-          if (item.code === "LOW_VOL" && maxVolRatio < 1.25) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
-          if (item.code === "TIGHT_SR" && ((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)) < 0.55) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
-          if (item.code === "EMA_CHASE" && emaStretch > 1.60) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "LOW_VOL" && maxVolRatio < 1.15) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "TIGHT_SR" && !(isLong ? openSkyUp : openSkyDown) && ((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)) < 0.50) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "EMA_CHASE" && emaStretch > 2.60) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
           if (item.code === "CVD_MISALIGN" && !cvdAligned) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
-          if (item.code === "MTF_MISALIGN" && !mtfAligned) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
-          if (item.code === "CHOPPY_MKT" && mb.regime && (mb.regime.includes("CHOP") || mb.regime.includes("TRAP"))) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "MTF_MISALIGN" && !mtf1hAligned && !mtf15Aligned) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
+          if (item.code === "CHOPPY_MKT" && mb.regime && mb.regime.includes("CHOP") && moveRatio < 0.85) { lossDnaBlockedReason = `Loss-DNA Blocked: ${item.label}`; break; }
         }
 
         // === MODE-SPECIFIC CALIBRATION ===
@@ -3391,7 +3419,7 @@
         const mktVolAddon = isAPlus ? Math.min(0.08, Number(mb.dynamicVolBonus || 0)) : 0;
         const minVolNeeded = (isAPlus ? 1.05 : 0.95) + aiVolAddon + mktVolAddon;
 
-        const minSniperReq = isAPlus ? Math.min(74, Number(aiPol.minSniperScoreAPlus || 68)) : Math.min(64, Number(aiPol.minSniperScoreSmc || 60));
+        const minSniperReq = isAPlus ? Math.min(72, Number(aiPol.minSniperScoreAPlus || 66)) : Math.min(64, Number(aiPol.minSniperScoreSmc || 60));
         const effectiveLossDnaBlock = isAPlus ? lossDnaBlockedReason : "";
         const effMinWinProb = isAPlus ? Math.min(72, 66 + Math.min(6, Number(aiPol.bonusWinProb || 0))) : 60;
 
@@ -3486,7 +3514,7 @@
           score,
           isConfirmed,
           isShadowSetup,
-          macroText: macroBull ? "4H BULLISH" : "4H BEARISH",
+          macroText: macro4hBull ? "4H BULLISH" : (macroBull ? "1H BULLISH" : "4H BEARISH"),
           zoneLabel,
           eqPct,
           pdh: rHigh,
@@ -4697,7 +4725,7 @@
             const wl = Array.isArray(p.profitDnaWhitelist) ? p.profitDnaWhitelist : [];
             const blTxt = bl.length ? bl.map(x => `${x.label} (${x.avgNet}%)`).join(" • ") : "None yet (learning)";
             const wlTxt = wl.length ? wl.map(x => `${x.label} (${x.wrPct || 80}% WR, +${x.avgNet}%)`).join(" • ") : "80%+ WR Setups (MTF + High Vol + CVD)";
-            aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 68}+ (Hard-Block ON) / SMC ${p.minSniperScoreSmc || 60}+ (Self-Learn ON, Block OFF) • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
+            aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 66}+ (Hard-Block ON) / SMC ${p.minSniperScoreSmc || 60}+ (Self-Learn ON, Block OFF) • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
           }
         }
 
@@ -4720,13 +4748,13 @@
           bonusWinProb: 0,
           bonusVolRatio: 0,
           bonusSrAtr: 0,
-          emaStretchCap: 2.4,
+          emaStretchCap: 3.0,
           revengeCooldownMins: 15,
           blockedSessions: [],
           blockedDirections: [],
           lossDnaBlacklist: [],
           profitDnaWhitelist: [],
-          minSniperScoreAPlus: 68,
+          minSniperScoreAPlus: 66,
           minSniperScoreSmc: 60,
           targetWinRatePct: 80,
           currentWinRatePct: 0,
