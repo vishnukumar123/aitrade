@@ -686,7 +686,7 @@
           <span class="mp-title">A+ High-Win</span>
           <span id="mpBadge6" class="badge b-amber mono" style="padding:2px 5px; font-size:9px;">OPEN</span>
         </div>
-        <div class="mp-sub">80% Target • Self-Tune • 5m Guard</div>
+        <div class="mp-sub">1.5x Vol • ATR • Retest • S/R</div>
         <div id="mpBgStatus6" class="mono" style="font-size:9px; color:#fcd34d; font-weight:800; margin-top:2px;">● BG SCAN</div>
       </button>
 
@@ -695,7 +695,7 @@
           <span class="mp-title">Balanced SMC</span>
           <span id="mpBadge5" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">P2</span>
         </div>
-        <div class="mp-sub">Breakout + S/R + VWAP • No Block</div>
+        <div class="mp-sub">S/R Touch • 0.20 ATR • VWAP</div>
         <div id="mpBgStatus5" class="mono" style="font-size:9px; color:#7dd3fc; font-weight:800; margin-top:2px;">● BG SCAN</div>
       </button>
 
@@ -872,15 +872,32 @@
             <strong id="slHuntVal" style="color:#fff;">SCANNING</strong> <span id="slHuntSub" style="font-size:10px; color:var(--muted);"></span>
           </div>
         </div>
-        <!-- Support & Resistance Live Levels -->
-        <div class="sr-strip mono">
-          <div class="sr-pill-box" style="border-color:rgba(244,63,94,0.32);">
-            <span style="font-size:9.5px; color:var(--red-light); font-weight:800;">MAJOR RESISTANCE (R1)</span><br>
-            <strong id="srResVal" style="color:#fff;">$--</strong> <span id="srResDist" style="font-size:10px; color:var(--muted);">(--%)</span>
+        <!-- Dedicated Spike-Wait / Retest-Hold Alert Banner -->
+        <div id="retestSpikeBanner" class="soft-box hidden" style="margin-bottom:8px; border-color:rgba(56,189,248,0.52); background:rgba(56,189,248,0.08); padding:8px 10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <span id="rsBannerTitle" style="font-size:11px; font-weight:900; color:#7dd3fc;">🎯 RETEST TRACKER</span>
+            <span id="rsBannerBadge" class="badge b-sky mono">WATCH</span>
           </div>
-          <div class="sr-pill-box" style="border-color:rgba(16,185,129,0.32);">
-            <span style="font-size:9.5px; color:var(--green-light); font-weight:800;">MAJOR SUPPORT (S1)</span><br>
+          <div id="rsBannerDetail" style="font-size:10.5px; color:#f1f5f9; margin-top:3px; line-height:1.35;"></div>
+        </div>
+
+        <!-- Support & Resistance Live Levels (with Touch Count, Strength/Exhaustion & Freshness) -->
+        <div class="sr-strip mono">
+          <div class="sr-pill-box" id="srResBox" style="border-color:rgba(244,63,94,0.32);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:3px; flex-wrap:wrap; margin-bottom:2px;">
+              <span style="font-size:9px; color:var(--red-light); font-weight:800;">RESISTANCE (R1)</span>
+              <span id="srResBadge" class="badge b-gray mono" style="padding:1px 4px; font-size:7.5px; white-space:normal; line-height:1.15;">SCAN</span>
+            </div>
+            <strong id="srResVal" style="color:#fff;">$--</strong> <span id="srResDist" style="font-size:10px; color:var(--muted);">(--%)</span>
+            <div id="srResMeta" style="font-size:8.5px; color:var(--dim); margin-top:2px;">0T • Fresh --%</div>
+          </div>
+          <div class="sr-pill-box" id="srSupBox" style="border-color:rgba(16,185,129,0.32);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:3px; flex-wrap:wrap; margin-bottom:2px;">
+              <span style="font-size:9px; color:var(--green-light); font-weight:800;">SUPPORT (S1)</span>
+              <span id="srSupBadge" class="badge b-gray mono" style="padding:1px 4px; font-size:7.5px; white-space:normal; line-height:1.15;">SCAN</span>
+            </div>
             <strong id="srSupVal" style="color:#fff;">$--</strong> <span id="srSupDist" style="font-size:10px; color:var(--muted);">(--%)</span>
+            <div id="srSupMeta" style="font-size:8.5px; color:var(--dim); margin-top:2px;">0T • Fresh --%</div>
           </div>
         </div>
 
@@ -2652,7 +2669,8 @@
         const cBbLower = bbClosed.lower[cLen - 1];
 
         const entry = liveBar.close;
-        const { resistance, support, openSkyUp, openSkyDown } = detectSupportResistance(closedBars, entry, atr);
+        const srData = detectSupportResistance(closedBars, entry, atr);
+        const { resistance, support, openSkyUp, openSkyDown } = srData;
         const distToRes = Math.max(0, resistance - entry);
         const distToSup = Math.max(0, entry - support);
         const resDistPct = ((distToRes / entry) * 100).toFixed(2);
@@ -2867,6 +2885,14 @@
           resDistPct,
           supDistPct,
           srRoomClear: c3,
+          resInfo: srData.resInfo,
+          supInfo: srData.supInfo,
+          entryType: "FIXED_24X7",
+          retestInfo: null,
+          spikeWaitForRetest: false,
+          closeMarginAtr: 0,
+          closeMarginOk: true,
+          slAtrBuffer: 1.25,
           fakeBreakoutDetected,
           blockedByZone: !c5,
           blockedByVwap: !c1,
@@ -2907,44 +2933,360 @@
         };
       }
 
-      // Detect Major Swing Support & Resistance Zones from historical pivots
-      // Recognizes Open-Sky Breakouts/Breakdowns so new-high rallies & new-low drops are NEVER blocked by fake nearby walls!
+      // Helper: Analyze S/R zone touches, rejection sharpness vs sloppy hugging, and exponential recency/time-decay
+      function analyzeSrLevel(lookback, levelPrice, side, atr, isOpenSky = false) {
+        if (isOpenSky || !Array.isArray(lookback) || !lookback.length) {
+          return {
+            level: levelPrice,
+            side,
+            touches: 0,
+            sharpCount: 0,
+            sloppyCount: 0,
+            hugBars: 0,
+            freshnessPct: 100,
+            weightedScore: 0,
+            status: "OPEN_SKY",
+            tag: "OPEN-SKY",
+            shortTag: "SKY",
+            exhausted: false,
+            strongDefense: false,
+            metaText: "No overhead/floor pivot • +2.5 ATR proj"
+          };
+        }
+
+        const n = lookback.length;
+        const zoneTol = Math.max(atr * 0.25, levelPrice * 0.0010);
+        let touches = 0;
+        let sharpCount = 0;
+        let sloppyCount = 0;
+        let weightedScore = 0;
+        let lastTouchIdx = -99;
+        let hasDeparted = true;
+
+        for (let i = 0; i < n; i++) {
+          const c = lookback[i];
+          const hit = (side === "RES")
+            ? (c.high >= levelPrice - zoneTol && c.low <= levelPrice + zoneTol)
+            : (c.low <= levelPrice + zoneTol && c.high >= levelPrice - zoneTol);
+
+          if (!hit) {
+            const away = (side === "RES")
+              ? (c.high < levelPrice - atr * 0.35)
+              : (c.low > levelPrice + atr * 0.35);
+            if (away) hasDeparted = true;
+            continue;
+          }
+
+          // Count a discrete touch when price departed first OR >=4 bars elapsed since last test
+          if (i - lastTouchIdx < 2 || (!hasDeparted && (i - lastTouchIdx) < 4)) continue;
+          lastTouchIdx = i;
+          hasDeparted = false;
+          touches++;
+
+          const rng = Math.max(c.high - c.low, c.close * 0.0004);
+          const upWick = (c.high - Math.max(c.open, c.close)) / rng;
+          const loWick = (Math.min(c.open, c.close) - c.low) / rng;
+          const nextBar = (i + 1 < n) ? lookback[i + 1] : null;
+
+          const isSharp = (side === "RES")
+            ? ((upWick >= 0.35 && c.high >= levelPrice - atr * 0.15) || c.close <= levelPrice - atr * 0.65 || (nextBar && nextBar.close <= levelPrice - atr * 0.75))
+            : ((loWick >= 0.35 && c.low <= levelPrice + atr * 0.15) || c.close >= levelPrice + atr * 0.65 || (nextBar && nextBar.close >= levelPrice + atr * 0.75));
+
+          if (isSharp) sharpCount++;
+          else sloppyCount++;
+
+          // Time-decay weight: fresh touches carry higher weight than older touches
+          const age = (n - 1) - i;
+          const decayW = Math.exp(-age / 32);
+          weightedScore += decayW * (isSharp ? 1.0 : 0.45);
+        }
+
+        // Check sticky/sloppy hugging over the last 6 closed candles
+        const tail6 = lookback.slice(-6);
+        let hugBars = 0;
+        for (let i = 0; i < tail6.length; i++) {
+          if (Math.abs(tail6[i].close - levelPrice) <= Math.max(atr * 0.45, levelPrice * 0.0018)) hugBars++;
+        }
+
+        const lastTouchAge = lastTouchIdx >= 0 ? (n - 1 - lastTouchIdx) : n;
+        const freshnessPct = Math.max(10, Math.min(100, Math.round(Math.exp(-lastTouchAge / 35) * 100)));
+
+        let status = "FRESH";
+        let tag = "FRESH PIVOT";
+        let shortTag = `${Math.max(1, touches)}T`;
+        let exhausted = false;
+        let strongDefense = false;
+
+        if ((touches >= 5 && sloppyCount >= 2) || (touches >= 4 && (sloppyCount >= 2 || hugBars >= 3))) {
+          status = "EXHAUSTED";
+          tag = "EXHAUSTED • BREAKOUT READY";
+          shortTag = `EXH ${touches}T`;
+          exhausted = true;
+        } else if ((touches >= 3 && sharpCount >= 2) || (touches >= 3 && weightedScore >= 1.35)) {
+          status = "STRONG";
+          tag = "STRONG DEFENSE";
+          shortTag = `STR ${touches}T`;
+          strongDefense = true;
+        } else if (touches >= 2) {
+          status = "DEFINED";
+          tag = "DEFINED";
+          shortTag = `DEF ${touches}T`;
+        } else {
+          touches = Math.max(1, touches);
+          shortTag = `${touches}T`;
+        }
+
+        const metaText = `${touches}T (${sharpCount} sharp${sloppyCount ? `, ${sloppyCount} weak` : ""}) • Fresh ${freshnessPct}%`;
+        return {
+          level: levelPrice,
+          side,
+          touches,
+          sharpCount,
+          sloppyCount,
+          hugBars,
+          freshnessPct,
+          weightedScore: Number(weightedScore.toFixed(2)),
+          status,
+          tag,
+          shortTag,
+          exhausted,
+          strongDefense,
+          metaText
+        };
+      }
+
+      // Detect Major Swing Support & Resistance Zones with Touch Counter, Strength/Exhaustion & Time-Decay
       function detectSupportResistance(closedBars, currentPrice, atr) {
-        const lookback = closedBars.slice(-55);
+        const lookback = closedBars.slice(-60);
         const swingHighs = [];
         const swingLows = [];
 
         for (let i = 2; i < lookback.length - 2; i++) {
           const c = lookback[i];
           if (c.high >= lookback[i - 1].high && c.high >= lookback[i - 2].high &&
-              c.high >= lookback[i + 1].high && c.high >= lookback[i + 2].high) {
-            swingHighs.push(c.high);
+              c.high >= lookback[i + 1].high && c.high >= lookback[i + 2].high &&
+              (c.high > lookback[i - 1].high || c.high > lookback[i + 1].high)) {
+            swingHighs.push({ price: c.high, idx: i, age: lookback.length - 1 - i });
           }
           if (c.low <= lookback[i - 1].low && c.low <= lookback[i - 2].low &&
-              c.low <= lookback[i + 1].low && c.low <= lookback[i + 2].low) {
-            swingLows.push(c.low);
+              c.low <= lookback[i + 1].low && c.low <= lookback[i + 2].low &&
+              (c.low < lookback[i - 1].low || c.low < lookback[i + 1].low)) {
+            swingLows.push({ price: c.low, idx: i, age: lookback.length - 1 - i });
           }
         }
 
-        const aboveRes = swingHighs.filter(h => h > currentPrice * 1.0004).sort((a, b) => a - b);
-        const belowSup = swingLows.filter(l => l < currentPrice * 0.9996).sort((a, b) => b - a);
+        const pickBestZone = (cands, side) => {
+          const filtered = side === "RES"
+            ? cands.filter(p => p.price > currentPrice * 1.0004).sort((a, b) => a.price - b.price)
+            : cands.filter(p => p.price < currentPrice * 0.9996).sort((a, b) => b.price - a.price);
+          if (!filtered.length) return null;
 
-        const openSkyUp = aboveRes.length === 0;
-        const openSkyDown = belowSup.length === 0;
+          const clusters = [];
+          const clusterTol = Math.max(atr * 0.45, currentPrice * 0.0012);
+          filtered.forEach(pt => {
+            const match = clusters.find(cl => Math.abs(cl.avg - pt.price) <= clusterTol);
+            if (match) {
+              match.pts.push(pt);
+              match.avg = match.pts.reduce((s, x) => s + x.price, 0) / match.pts.length;
+            } else {
+              clusters.push({ avg: pt.price, pts: [pt] });
+            }
+          });
+
+          const c0 = clusters[0];
+          const info0 = analyzeSrLevel(lookback, c0.avg, side, atr, false);
+          if (clusters.length >= 2 && info0.touches <= 1 && info0.freshnessPct < 45) {
+            const c1 = clusters[1];
+            if (Math.abs(c1.avg - c0.avg) <= atr * 0.85) {
+              const info1 = analyzeSrLevel(lookback, c1.avg, side, atr, false);
+              if (info1.touches >= 2 || info1.freshnessPct > info0.freshnessPct + 20) {
+                return { level: c1.avg, info: info1 };
+              }
+            }
+          }
+          return { level: c0.avg, info: info0 };
+        };
+
+        const bestRes = pickBestZone(swingHighs, "RES");
+        const bestSup = pickBestZone(swingLows, "SUP");
+
+        const openSkyUp = !bestRes;
+        const openSkyDown = !bestSup;
 
         const maxLookbackH = Math.max(...lookback.map(c => c.high), currentPrice);
         const minLookbackL = Math.min(...lookback.map(c => c.low), currentPrice);
 
-        // If no overhead swing high exists, project clean breakout target room (+2.5 ATR) instead of a fake +0.25 ATR wall
-        const resistance = !openSkyUp
-          ? aboveRes[0]
-          : Math.max(maxLookbackH, currentPrice) + atr * 2.5;
+        const resistance = bestRes ? bestRes.level : Math.max(maxLookbackH, currentPrice) + atr * 2.5;
+        const support = bestSup ? bestSup.level : Math.min(minLookbackL, currentPrice) - atr * 2.5;
 
-        const support = !openSkyDown
-          ? belowSup[0]
-          : Math.min(minLookbackL, currentPrice) - atr * 2.5;
+        const resInfo = bestRes ? bestRes.info : analyzeSrLevel(lookback, resistance, "RES", atr, true);
+        const supInfo = bestSup ? bestSup.info : analyzeSrLevel(lookback, support, "SUP", atr, true);
 
-        return { resistance, support, openSkyUp, openSkyDown };
+        return { resistance, support, openSkyUp, openSkyDown, resInfo, supInfo };
+      }
+
+      // Helper: Compute ATR-based Close Margin past the nearest broken swing level
+      function getBreakoutCloseMargin(closedBars, curr, isLong, atr) {
+        const cLen = closedBars.length;
+        const prior = closedBars.slice(Math.max(0, cLen - 35), cLen - 1);
+        if (prior.length < 6) {
+          return { refLevel: curr.open, marginAtr: 0, passedAPlus: false, passedSmc: false };
+        }
+
+        const pivots = [];
+        for (let i = 2; i < prior.length - 2; i++) {
+          const b = prior[i];
+          if (isLong) {
+            if (b.high >= prior[i - 1].high && b.high >= prior[i - 2].high && b.high >= prior[i + 1].high && b.high >= prior[i + 2].high &&
+                (b.high > prior[i - 1].high || b.high > prior[i + 1].high)) {
+              pivots.push(b.high);
+            }
+          } else {
+            if (b.low <= prior[i - 1].low && b.low <= prior[i - 2].low && b.low <= prior[i + 1].low && b.low <= prior[i + 2].low &&
+                (b.low < prior[i - 1].low || b.low < prior[i + 1].low)) {
+              pivots.push(b.low);
+            }
+          }
+        }
+
+        let refLevel = null;
+        if (isLong) {
+          const brokenHighs = pivots.filter(h => h <= curr.close).sort((a, b) => b - a);
+          refLevel = brokenHighs.length ? brokenHighs[0] : Math.max(...prior.slice(-10).map(c => c.high));
+        } else {
+          const brokenLows = pivots.filter(l => l >= curr.close).sort((a, b) => a - b);
+          refLevel = brokenLows.length ? brokenLows[0] : Math.min(...prior.slice(-10).map(c => c.low));
+        }
+
+        const safeAtr = Math.max(atr, curr.close * 0.0004);
+        const marginAtr = isLong ? ((curr.close - refLevel) / safeAtr) : ((refLevel - curr.close) / safeAtr);
+        return {
+          refLevel,
+          marginAtr: Number(marginAtr.toFixed(2)),
+          passedAPlus: marginAtr >= 0.30,
+          passedSmc: marginAtr >= 0.20
+        };
+      }
+
+      // Helper: Deterministic Retest-Hold Sniper Tracker (scans last 1-8 closed bars for strong >=1.5x breakout + clean retest hold)
+      function detectRetestSetup(closedBars, liveBar, atr, avgVol, avgRange20, direction) {
+        const isLong = direction === "LONG";
+        const cLen = closedBars.length;
+        const safeAtr = Math.max(atr, liveBar.close * 0.0004);
+        const safeVol = Math.max(avgVol, 0.0001);
+        const safeRng = Math.max(avgRange20, liveBar.close * 0.0004);
+        const curr = closedBars[cLen - 1];
+
+        let bestRetest = null;
+        let awaitingRetest = null;
+
+        const minBrkIdx = Math.max(12, cLen - 9);
+        for (let brkIdx = cLen - 2; brkIdx >= minBrkIdx; brkIdx--) {
+          const brkBar = closedBars[brkIdx];
+          const prior = closedBars.slice(Math.max(0, brkIdx - 40), brkIdx);
+          if (prior.length < 10) continue;
+
+          const pivs = [];
+          for (let i = 2; i < prior.length - 2; i++) {
+            const b = prior[i];
+            if (isLong) {
+              if (b.high >= prior[i - 1].high && b.high >= prior[i - 2].high && b.high >= prior[i + 1].high && b.high >= prior[i + 2].high &&
+                  (b.high > prior[i - 1].high || b.high > prior[i + 1].high)) {
+                pivs.push(b.high);
+              }
+            } else {
+              if (b.low <= prior[i - 1].low && b.low <= prior[i - 2].low && b.low <= prior[i + 1].low && b.low <= prior[i + 2].low &&
+                  (b.low < prior[i - 1].low || b.low < prior[i + 1].low)) {
+                pivs.push(b.low);
+              }
+            }
+          }
+
+          const refLevel = isLong
+            ? (pivs.length ? Math.max(...pivs) : Math.max(...prior.slice(-14).map(c => c.high)))
+            : (pivs.length ? Math.min(...pivs) : Math.min(...prior.slice(-14).map(c => c.low)));
+
+          const brkVolRatio = brkBar.volume / safeVol;
+          const brkRngRatio = (brkBar.high - brkBar.low) / safeRng;
+          const prevBeforeBrk = closedBars[brkIdx - 1];
+          const marginAtr = isLong ? ((brkBar.close - refLevel) / safeAtr) : ((refLevel - brkBar.close) / safeAtr);
+          const crossedClean = isLong
+            ? (brkBar.close > brkBar.open && prevBeforeBrk.close <= refLevel * 1.0015 && marginAtr >= 0.25)
+            : (brkBar.close < brkBar.open && prevBeforeBrk.close >= refLevel * 0.9985 && marginAtr >= 0.25);
+
+          if (!crossedClean || brkVolRatio < 1.50) continue;
+
+          const postBars = closedBars.slice(brkIdx + 1);
+          const brkAge = (cLen - 1) - brkIdx;
+          const invalidated = postBars.some(c =>
+            isLong ? (c.close < refLevel - safeAtr * 0.35) : (c.close > refLevel + safeAtr * 0.35)
+          );
+          if (invalidated) continue;
+
+          const wasSpikeBreakout = brkRngRatio >= 1.85;
+          const touchedRetest = postBars.some(c =>
+            isLong
+              ? (c.low <= refLevel + safeAtr * 0.42 && c.low >= refLevel - safeAtr * 0.65)
+              : (c.high >= refLevel - safeAtr * 0.42 && c.high <= refLevel + safeAtr * 0.65)
+          );
+
+          const currRng = Math.max(curr.high - curr.low, curr.close * 0.0004);
+          const currUpWick = (curr.high - Math.max(curr.open, curr.close)) / currRng;
+          const currLoWick = (Math.min(curr.open, curr.close) - curr.low) / currRng;
+
+          const holdConfirmed = isLong
+            ? (
+                curr.close >= refLevel &&
+                (curr.close > curr.open || currLoWick >= 0.32) &&
+                currUpWick <= 0.48 &&
+                liveBar.close >= refLevel - safeAtr * 0.15
+              )
+            : (
+                curr.close <= refLevel &&
+                (curr.close < curr.open || currUpWick >= 0.32) &&
+                currLoWick <= 0.48 &&
+                liveBar.close <= refLevel + safeAtr * 0.15
+              );
+
+          if (touchedRetest && holdConfirmed && !bestRetest) {
+            bestRetest = {
+              isRetestEntry: true,
+              awaitingRetest: false,
+              direction,
+              brokenLevel: refLevel,
+              brkAge,
+              brkVolRatio: Number(brkVolRatio.toFixed(2)),
+              brkMarginAtr: Number(marginAtr.toFixed(2)),
+              wasSpikeBreakout,
+              brkRangeRatio: Number(brkRngRatio.toFixed(2))
+            };
+            break;
+          } else if (!touchedRetest && !awaitingRetest && brkAge <= 6) {
+            awaitingRetest = {
+              isRetestEntry: false,
+              awaitingRetest: true,
+              direction,
+              brokenLevel: refLevel,
+              brkAge,
+              brkVolRatio: Number(brkVolRatio.toFixed(2)),
+              brkMarginAtr: Number(marginAtr.toFixed(2)),
+              wasSpikeBreakout,
+              brkRangeRatio: Number(brkRngRatio.toFixed(2))
+            };
+          }
+        }
+
+        return bestRetest || awaitingRetest || {
+          isRetestEntry: false,
+          awaitingRetest: false,
+          direction,
+          brokenLevel: null,
+          brkAge: 0,
+          brkVolRatio: 0,
+          brkMarginAtr: 0,
+          wasSpikeBreakout: false,
+          brkRangeRatio: 0
+        };
       }
 
       function evaluatePair(pair, md, modeStrictness = state.strictness) {
@@ -2993,9 +3335,10 @@
         const trend1hBull = last1hPre.close >= ema1hPre20[ema1hPre20.length - 1] * 0.9992 && last1hPre.close >= vwap1hPre[vwap1hPre.length - 1] * 0.9992;
         const trend1hBear = last1hPre.close <= ema1hPre20[ema1hPre20.length - 1] * 1.0008 && last1hPre.close <= vwap1hPre[vwap1hPre.length - 1] * 1.0008;
 
-        // 2. Support & Resistance Zones
+        // 2. Support & Resistance Zones (with Touch Strength, Exhaustion & Time-Decay)
         const entry = liveBar.close;
-        const { resistance, support, openSkyUp, openSkyDown } = detectSupportResistance(closedBars, entry, atr);
+        const srData = detectSupportResistance(closedBars, entry, atr);
+        const { resistance, support, openSkyUp, openSkyDown, resInfo, supInfo } = srData;
         const distToRes = Math.max(0, resistance - entry);
         const distToSup = Math.max(0, entry - support);
         const resDistPct = ((distToRes / entry) * 100).toFixed(2);
@@ -3051,6 +3394,25 @@
         const recent4Vols = closedBars.slice(-4).map(c => c.volume / Math.max(avgVol, 0.0001));
         const maxVolRatio = Math.max(...recent4Vols);
 
+        // Baseline average candle range EXCLUDING curr (so giant spike candles are accurately flagged)
+        const rangeBaseBars = closedBars.slice(-21, -1);
+        const avgRange20 = rangeBaseBars.length
+          ? rangeBaseBars.reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / rangeBaseBars.length
+          : Math.max(curr.high - curr.low, curr.close * 0.001);
+        const currRangeRatio = (curr.high - curr.low) / Math.max(avgRange20, curr.close * 0.0004);
+        const liveRangeRatio = (liveBar.high - liveBar.low) / Math.max(avgRange20, liveBar.close * 0.0004);
+
+        // Research Upgrades: ATR Close Margin + Retest-Hold Tracker + Anti-Spike Chase Guard
+        const closeMarginInfo = getBreakoutCloseMargin(closedBars, curr, isLong, atr);
+        const closeMarginAtr = closeMarginInfo.marginAtr;
+        const retestInfo = detectRetestSetup(closedBars, liveBar, atr, avgVol, avgRange20, direction);
+        const isRetestEntry = isAPlus && retestInfo.isRetestEntry;
+        const closeMarginOk = isRetestEntry ? true : (isAPlus ? closeMarginInfo.passedAPlus : closeMarginInfo.passedSmc);
+        const spikeWaitForRetest = isAPlus && !isRetestEntry && (currRangeRatio >= 1.85 || liveRangeRatio >= 2.00);
+        const opposingSrInfo = isLong ? resInfo : supInfo;
+        const srExhaustedReady = opposingSrInfo && opposingSrInfo.exhausted;
+        const srStrongWallAhead = opposingSrInfo && opposingSrInfo.strongDefense && ((isLong ? distToRes : distToSup) < atr * 0.90) && !(isLong ? openSkyUp : openSkyDown);
+
         // 6. EXPLICIT BREAKOUT CANDLE CLOSE & FAKE BREAKOUT DETECTION (WITH EXACT KARAN)
         const minBodyReq = isAPlus ? 0.34 : 0.30;
         const currCleanBreakoutClose = isLong
@@ -3072,15 +3434,19 @@
           ? (!isReversalCandle && curr.close >= prevMid && curr.close >= cVwap * 0.9992 && upperWickRatio <= 0.52)
           : (!isReversalCandle && curr.close <= prevMid && curr.close <= cVwap * 1.0008 && lowerWickRatio <= 0.52);
 
-        // Strong institutional single-bar A+ impulse (high body + strong volume + tiny rejection wick)
+        // Strong institutional single-bar A+ impulse (>=1.5x vol, >=0.30 ATR close margin, non-spike)
         const strongImpulseConfirm = isLong
-          ? (currCleanBreakoutClose && bodyRatio >= 0.46 && upperWickRatio <= 0.28 && maxVolRatio >= 1.35 && curr.close > prev.high)
-          : (currCleanBreakoutClose && bodyRatio >= 0.46 && lowerWickRatio <= 0.28 && maxVolRatio >= 1.35 && curr.close < prev.low);
+          ? (currCleanBreakoutClose && closeMarginInfo.passedAPlus && !spikeWaitForRetest && bodyRatio >= 0.46 && upperWickRatio <= 0.28 && maxVolRatio >= 1.50 && curr.close > prev.high)
+          : (currCleanBreakoutClose && closeMarginInfo.passedAPlus && !spikeWaitForRetest && bodyRatio >= 0.46 && lowerWickRatio <= 0.28 && maxVolRatio >= 1.50 && curr.close < prev.low);
 
-        // A+ High-Win Double Confirmation State Machine
+        // A+ High-Win Confirmation State Machine (Retest Hold OR Double Confirm OR Clean 1.5x Non-Spike Impulse)
         let doubleConfirmState = "NONE";
         if (isAPlus) {
-          if ((prevCleanBreakoutClose && currHoldsBreakout) || strongImpulseConfirm) {
+          if (isRetestEntry) {
+            doubleConfirmState = "RETEST_CONFIRMED";
+          } else if (spikeWaitForRetest) {
+            doubleConfirmState = "SPIKE_WAIT_RETEST";
+          } else if ((prevCleanBreakoutClose && currHoldsBreakout && closeMarginInfo.passedAPlus) || strongImpulseConfirm) {
             doubleConfirmState = "CONFIRMED";
           } else if (prevCleanBreakoutClose && isReversalCandle) {
             doubleConfirmState = "REVERSAL_WAIT";
@@ -3088,7 +3454,7 @@
             doubleConfirmState = "WAITING_5M";
           }
         } else {
-          doubleConfirmState = currCleanBreakoutClose ? "CONFIRMED" : "NONE";
+          doubleConfirmState = (currCleanBreakoutClose && closeMarginInfo.passedSmc) ? "CONFIRMED" : "NONE";
         }
 
         // Detailed Fake Breakout Trap Reasons
@@ -3140,9 +3506,9 @@
         const minSrAtr = isAPlus
           ? (0.42 + Math.min(0.15, Number(aiPol.bonusSrAtr || 0)) + Math.min(0.08, Number(mb.dynamicSrBonus || 0)))
           : 0.32;
-        const srRoomClear = isLong
+        const srRoomClear = (isLong
           ? (openSkyUp || distToRes >= atr * minSrAtr)
-          : (openSkyDown || distToSup >= atr * minSrAtr);
+          : (openSkyDown || distToSup >= atr * minSrAtr)) && !(isAPlus && !isRetestEntry && srStrongWallAhead);
 
         // 8. VWAP / Trend / Pullback / Momentum Checks
         const vwapAligned = isLong
@@ -3164,10 +3530,13 @@
         const rsiSweetSpot = isLong ? (rsi >= 38 && rsi <= 84) : (rsi >= 16 && rsi <= 62);
 
         const holdsFollowThrough = isAPlus
-          ? (doubleConfirmState === "CONFIRMED" && (isLong ? liveBar.close >= Math.min(curr.low, prev.open) * 0.9985 : liveBar.close <= Math.max(curr.high, prev.open) * 1.0015))
+          ? (
+              (doubleConfirmState === "RETEST_CONFIRMED") ||
+              (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && (isLong ? liveBar.close >= Math.min(curr.low, prev.open) * 0.9985 : liveBar.close <= Math.max(curr.high, prev.open) * 1.0015))
+            )
           : (isLong
-              ? (currCleanBreakoutClose && liveBar.close >= curr.low * 0.9985)
-              : (currCleanBreakoutClose && liveBar.close <= curr.high * 1.0015));
+              ? (currCleanBreakoutClose && closeMarginOk && liveBar.close >= curr.low * 0.9985)
+              : (currCleanBreakoutClose && closeMarginOk && liveBar.close <= curr.high * 1.0015));
 
         const recent5 = closedBars.slice(-5);
         let bullFvg = false;
@@ -3177,16 +3546,31 @@
           if (recent5[i].high < recent5[i - 2].low || recent5[i].close <= recent5[i].open) bearFvg = true;
         }
 
+        // Retest-Safe Stop Loss: anchor 0.55x ATR (A+) / 0.45x ATR (SMC) behind broken level AND structure
+        const slAtrBuffer = isAPlus ? 0.55 : 0.45;
         const last4SwingLow = Math.min(...closedBars.slice(-4).map(c => c.low), liveBar.low);
         const last4SwingHigh = Math.max(...closedBars.slice(-4).map(c => c.high), liveBar.high);
-        const slAnchor = isLong ? last4SwingLow - atr * 0.55 : last4SwingHigh + atr * 0.55;
-        const riskDist = Math.max(Math.abs(entry - slAnchor), atr * 1.45, entry * 0.0032);
+        const brokenLvlForSl = (retestInfo && retestInfo.brokenLevel) ? retestInfo.brokenLevel : closeMarginInfo.refLevel;
+        const structSl = isLong ? (last4SwingLow - atr * slAtrBuffer) : (last4SwingHigh + atr * slAtrBuffer);
+        let slAnchor = structSl;
+        if (brokenLvlForSl && !isNaN(brokenLvlForSl)) {
+          const levelSafeSl = isLong ? (brokenLvlForSl - atr * slAtrBuffer) : (brokenLvlForSl + atr * slAtrBuffer);
+          const distPctToLvlSl = (Math.abs(entry - levelSafeSl) / entry) * 100;
+          if (distPctToLvlSl <= 3.0) {
+            slAnchor = isLong ? Math.min(structSl, levelSafeSl) : Math.max(structSl, levelSafeSl);
+          }
+        }
+        const riskDist = Math.max(Math.abs(entry - slAnchor), atr * (isRetestEntry ? 1.15 : 1.45), entry * 0.0032);
 
         const tp1Mult = isAPlus ? 2.0 : 1.5;
         const tp2Mult = isAPlus ? 3.8 : 2.8;
 
-        const entryLow = isLong ? entry - riskDist * 0.10 : entry;
-        const entryHigh = isLong ? entry : entry + riskDist * 0.10;
+        const entryLow = isRetestEntry
+          ? (isLong ? Math.min(entry, retestInfo.brokenLevel) - atr * 0.10 : entry)
+          : (isLong ? entry - riskDist * 0.10 : entry);
+        const entryHigh = isRetestEntry
+          ? (isLong ? entry : Math.max(entry, retestInfo.brokenLevel) + atr * 0.10)
+          : (isLong ? entry : entry + riskDist * 0.10);
         const stopLoss = isLong ? entry - riskDist : entry + riskDist;
         const target1 = isLong ? entry + riskDist * tp1Mult : entry - riskDist * tp1Mult;
         const target2 = isLong ? entry + riskDist * tp2Mult : entry - riskDist * tp2Mult;
@@ -3198,36 +3582,52 @@
         const r1 = isLong ? macroBull : macroBear;
         const r2 = vwapAligned;
         const r3 = srRoomClear && !blockedByZone;
-        const r4 = !fakeBreakoutDetected && (isAPlus ? doubleConfirmState === "CONFIRMED" : currCleanBreakoutClose);
-        const r5 = isLong ? (sweptLow || bullFvg || bullStack) : (sweptHigh || bearFvg || bearStack);
-        const r6 = maxVolRatio >= 0.95;
+        const r4 = !fakeBreakoutDetected && (isAPlus
+          ? (doubleConfirmState === "CONFIRMED" || doubleConfirmState === "RETEST_CONFIRMED")
+          : (currCleanBreakoutClose && closeMarginInfo.passedSmc));
+        const r5 = isRetestEntry || (isLong ? (sweptLow || bullFvg || bullStack) : (sweptHigh || bearFvg || bearStack));
+        const effVolRatioForRule = isRetestEntry ? retestInfo.brkVolRatio : maxVolRatio;
+        const r6 = isAPlus ? (effVolRatioForRule >= 1.50) : (maxVolRatio >= 0.95);
         const r7 = rsiSweetSpot && !isOverextended && slPct <= 3.0;
 
-        let winProb = 54;
+        let winProb = 52;
         if (r1) winProb += 8;
-        if (r2) winProb += 8;
+        if (r2) winProb += 7;
         if (r3) winProb += 6;
         if (r4) winProb += 7;
         if (r5) winProb += 3;
-        if (r6) winProb += 3;
+        if (r6) winProb += (isAPlus ? 4 : 3);
+        if (isRetestEntry) winProb += 4;
+        if (srExhaustedReady) winProb += 2;
         if (rsiSweetSpot) winProb += 2;
         if (fakeBreakoutDetected) winProb -= 20;
+        if (spikeWaitForRetest) winProb -= 12;
+        if (!closeMarginOk) winProb -= 10;
         if (!srRoomClear) winProb -= 14;
         if (!vwapAligned) winProb -= 12;
         if (isOverextended) winProb -= 10;
-        winProb = Math.max(35, Math.min(90, Math.round(winProb)));
+        winProb = Math.max(35, Math.min(92, Math.round(winProb)));
 
+        const marginTxt = `${closeMarginAtr >= 0 ? "+" : ""}${closeMarginAtr.toFixed(2)}× ATR`;
         const rule4Detail = fakeBreakoutDetected
           ? `🚫 ${fakeBreakoutTag}: ${fakeBreakoutReason}`
-          : isAPlus
-            ? (doubleConfirmState === "CONFIRMED"
-                ? `✓ Double Confirmed: Breakout Close + 5m Hold Verified (${(bodyRatio * 100).toFixed(0)}% Body)`
-                : doubleConfirmState === "WAITING_5M"
-                  ? `⏳ Breakout Close Hua — Next 5m Confirmation Candle Ka Wait`
-                  : `Breakout candle close + 5m hold confirmation pending`)
-            : (currCleanBreakoutClose
-                ? `✓ Breakout Candle Close Verified (${(bodyRatio * 100).toFixed(0)}% Body)`
-                : `Candle breakout level ke ${isLong ? "upar" : "neeche"} close hone ka wait`);
+          : isRetestEntry
+            ? `🎯 A+ RETEST HOLD: $${fmt(retestInfo.brokenLevel, pair.decimals)} (${retestInfo.brkAge} bars baad retest • Brk Vol ${retestInfo.brkVolRatio}x)`
+            : spikeWaitForRetest
+              ? `⏳ SPIKE — WAIT FOR RETEST: Candle range ${currRangeRatio.toFixed(2)}x avg (FOMO chase blocked)`
+              : isAPlus
+                ? (doubleConfirmState === "CONFIRMED"
+                    ? `✓ Double Confirmed + Margin ${marginTxt} (≥0.30×) • ${(bodyRatio * 100).toFixed(0)}% Body`
+                    : (!closeMarginInfo.passedAPlus
+                        ? `⏳ Close Margin Weak (${marginTxt} < 0.30× ATR) — Clean break close ka wait`
+                        : (doubleConfirmState === "WAITING_5M"
+                            ? `⏳ Breakout Close (${marginTxt}) — Next 5m Hold ya Retest ka wait`
+                            : `Breakout (${marginTxt}) + 5m hold / Retest pending`)))
+                : (currCleanBreakoutClose && closeMarginInfo.passedSmc
+                    ? `✓ Clean Close Margin ${marginTxt} (≥0.20× ATR) • ${(bodyRatio * 100).toFixed(0)}% Body`
+                    : (!closeMarginInfo.passedSmc
+                        ? `⏳ Weak Close Margin (${marginTxt} < 0.20× ATR) — Barely-above break filtered`
+                        : `Candle breakout level ke ${isLong ? "upar" : "neeche"} close hone ka wait`));
 
         const rules = [
           {
@@ -3243,33 +3643,39 @@
             pass: r2
           },
           {
-            title: "3. Support & Resistance (S/R) Room",
+            title: "3. S/R Room, Touch Strength & Decay",
             detail: srRoomClear
               ? ((isLong && openSkyUp)
-                  ? `🚀 Open-Sky Breakout — Next Target Res $${fmt(resistance, pair.decimals)} (+${resDistPct}%)`
+                  ? `🚀 Open-Sky Breakout — Next Target $${fmt(resistance, pair.decimals)} (+${resDistPct}%)`
                   : (!isLong && openSkyDown)
-                    ? `🚀 Open-Sky Breakdown — Next Target Sup $${fmt(support, pair.decimals)} (-${supDistPct}%)`
-                    : `${isLong ? `Resistance $${fmt(resistance, pair.decimals)} (+${resDistPct}%)` : `Support $${fmt(support, pair.decimals)} (-${supDistPct}%)`} — Clear Room`)
-              : `Blocked: Price ${isLong ? `Resistance ($${fmt(resistance, pair.decimals)})` : `Support ($${fmt(support, pair.decimals)})`} ke bilkul paas hai`,
+                    ? `🚀 Open-Sky Breakdown — Next Target $${fmt(support, pair.decimals)} (-${supDistPct}%)`
+                    : `${opposingSrInfo.tag} (${opposingSrInfo.touches}T, Fresh ${opposingSrInfo.freshnessPct}%) • ${isLong ? `Res +${resDistPct}%` : `Sup -${supDistPct}%`}`)
+              : (srStrongWallAhead
+                  ? `Blocked: Ahead is ${opposingSrInfo.tag} (${opposingSrInfo.touches}T sharp rejections) — Break margin wait`
+                  : `Blocked: ${opposingSrInfo.tag} (${opposingSrInfo.touches}T) bilkul paas hai`),
             pass: r3
           },
           {
-            title: isAPlus ? "4. Breakout Close + 5m Double Confirmation" : "4. Breakout Candle Close & Fakeout Guard",
+            title: isAPlus ? "4. ATR Margin (0.30×) + Retest / Anti-Spike" : "4. ATR Close Margin (0.20×) & Fakeout Guard",
             detail: rule4Detail,
             pass: r4
           },
           {
-            title: "5. Liquidity Sweep & Structure Momentum",
-            detail: r5 ? `${direction} Structure & Momentum Active` : "Awaiting Structure Momentum",
+            title: isRetestEntry ? "5. Retest-Hold Flip Verified" : "5. Liquidity Sweep & Structure Momentum",
+            detail: isRetestEntry
+              ? `✓ Level $${fmt(retestInfo.brokenLevel, pair.decimals)} flipped & held`
+              : (r5 ? `${direction} Structure & Momentum Active` : "Awaiting Structure Momentum"),
             pass: r5
           },
           {
-            title: "6. Volume Participation Check",
-            detail: `Volume Impulse: ${maxVolRatio.toFixed(2)}x Avg Volume`,
+            title: isAPlus ? "6. Volume Confirmation (≥1.50x Breakout)" : "6. Volume Participation Check",
+            detail: isRetestEntry
+              ? `✓ Breakout Bar Vol: ${retestInfo.brkVolRatio.toFixed(2)}x (≥1.50x) • Pullback Hold`
+              : `Volume: ${maxVolRatio.toFixed(2)}x Avg ${isAPlus ? "(Req ≥1.50x)" : "(Live " + currVolRatio.toFixed(2) + "x)"}`,
             pass: r6
           },
           {
-            title: `7. RSI Zone & 1:${tp1Mult} / 1:${tp2Mult} Risk-Reward`,
+            title: `7. RSI & Retest-Safe SL (${slAtrBuffer}× ATR)`,
             detail: `RSI ${rsi.toFixed(0)} • SL -${slPct}% • TP1 +${tp1Pct}% • TP2 +${tp2Pct}%`,
             pass: r7
           }
@@ -3393,8 +3799,14 @@
         if (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned) sniperScore += 3;
         if (wlCodes.includes("LNY_OVERLAP") && isLnyOverlap) sniperScore += 2;
 
+        // Research-based Bonuses
+        if (isRetestEntry) sniperScore += 8;
+        if (srExhaustedReady) sniperScore += 4;
+
         // Penalties
         if (fakeBreakoutDetected) sniperScore -= 30;
+        if (spikeWaitForRetest) sniperScore -= 24;
+        if (!closeMarginOk) sniperScore -= 14;
         if (slHuntingActive) sniperScore -= 25;
         if (!srRoomClear) sniperScore -= 18;
         if (isOverextended) sniperScore -= 14;
@@ -3414,22 +3826,23 @@
         }
 
         // === MODE-SPECIFIC CALIBRATION ===
-        // Balanced SMC [5/7]: Self-learning ON, Hard-Blocking OFF | A+ High-Win [6/7]: Selective Sniper Gate [68+] + Loss-DNA Blocker ON
-        const aiVolAddon = isAPlus ? Math.min(0.18, Number(aiPol.bonusVolRatio || 0)) : 0;
-        const mktVolAddon = isAPlus ? Math.min(0.08, Number(mb.dynamicVolBonus || 0)) : 0;
-        const minVolNeeded = (isAPlus ? 1.05 : 0.95) + aiVolAddon + mktVolAddon;
+        // Mode 1 A+ [6/7]: ATR Margin 0.30 + 1.5x Vol + Anti-Spike Wait + Retest-Hold Entry + S/R Exhaustion
+        // Mode 2 SMC [5/7]: S/R Touch Strength + ATR Margin 0.20 (no 1.5x hard-block, no spike block)
+        const minVolNeeded = isAPlus ? 1.50 : 0.95;
 
         const minSniperReq = isAPlus ? Math.min(72, Number(aiPol.minSniperScoreAPlus || 66)) : Math.min(64, Number(aiPol.minSniperScoreSmc || 60));
         const effectiveLossDnaBlock = isAPlus ? lossDnaBlockedReason : "";
         const effMinWinProb = isAPlus ? Math.min(72, 66 + Math.min(6, Number(aiPol.bonusWinProb || 0))) : 60;
 
-        // Profit-DNA Whitelist bonus in SMC mode acts as priority booster (never blocks)
         const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
         const effectiveSniperScore = Math.min(100, sniperScore + smcPriorityBoost);
 
+        const entryType = isRetestEntry ? "RETEST_HOLD" : "BREAKOUT";
+        const aPlusConfirmOk = (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
+
         const highProfitQuality = isAPlus
-          ? (maxVolRatio >= minVolNeeded && srRoomClear && !isOverextended && doubleConfirmState === "CONFIRMED" && strictVwapCross && (mtf1hAligned || mtf15Aligned || oiCvdAligned))
-          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose);
+          ? (srRoomClear && !isOverextended && aPlusConfirmOk && strictVwapCross && (mtf1hAligned || mtf15Aligned || oiCvdAligned))
+          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc);
 
         const techSetupReady = (
           !effectiveLossDnaBlock &&
@@ -3439,12 +3852,14 @@
           holdsFollowThrough &&
           !fakeBreakoutDetected &&
           !slHuntingActive &&
+          !spikeWaitForRetest &&
+          closeMarginOk &&
           srRoomClear &&
           !blockedByZone &&
           !isOverextended &&
           vwapAligned &&
           macroAligned &&
-          (isAPlus ? doubleConfirmState === "CONFIRMED" : currCleanBreakoutClose)
+          (isAPlus ? aPlusConfirmOk : (currCleanBreakoutClose && closeMarginInfo.passedSmc))
         );
 
         const isConfirmed = (
@@ -3502,6 +3917,15 @@
           resDistPct,
           supDistPct,
           srRoomClear,
+          resInfo,
+          supInfo,
+          entryType,
+          retestInfo,
+          spikeWaitForRetest,
+          currRangeRatio: Number(currRangeRatio.toFixed(2)),
+          closeMarginAtr,
+          closeMarginOk,
+          slAtrBuffer,
           fakeBreakoutDetected,
           blockedByZone,
           blockedByVwap: !vwapAligned,
@@ -3752,6 +4176,12 @@
           oiChangePct: an.oiChangePct || 0,
           isLnyOverlap: Boolean(an.isLnyOverlap),
           marketRegime: an.marketRegime || "BALANCED",
+          entryType: an.entryType || "BREAKOUT",
+          brokenLevel: (an.retestInfo && an.retestInfo.brokenLevel) ? an.retestInfo.brokenLevel : null,
+          srResTag: (an.resInfo && an.resInfo.shortTag) ? an.resInfo.shortTag : "",
+          srSupTag: (an.supInfo && an.supInfo.shortTag) ? an.supInfo.shortTag : "",
+          closeMarginAtr: Number(an.closeMarginAtr || 0),
+          slAtrBuffer: Number(an.slAtrBuffer || 0.55),
           volumeRatio: an.volumeRatio || 1.2,
           srAtrRoom: an.srAtrRoom || 0.7,
           emaStretchAtr: an.emaStretchAtr || 0.8,
@@ -4176,21 +4606,90 @@
         const trendBadge = document.getElementById("heroTrendBadge");
         trendBadge.textContent = an.macroText;
         trendBadge.className = `badge mono ${an.macroText.includes("BULLISH") ? "b-green" : "b-red"}`;
-        // S/R Levels
+        // S/R Levels + Touch Strength / Exhaustion Badges
         document.getElementById("srResVal").textContent = `$${fmt(an.resistance, pair.decimals)}`;
         document.getElementById("srResDist").textContent = `(+${an.resDistPct}%)`;
         document.getElementById("srSupVal").textContent = `$${fmt(an.support, pair.decimals)}`;
         document.getElementById("srSupDist").textContent = `(-${an.supDistPct}%)`;
 
+        function applySrBadge(badgeId, metaId, boxId, info, baseColor) {
+          const bEl = document.getElementById(badgeId);
+          const mEl = document.getElementById(metaId);
+          const xEl = document.getElementById(boxId);
+          if (!bEl || !info) return;
+          bEl.textContent = info.exhausted ? "EXHAUSTED • READY" : info.tag;
+          bEl.style.background = "";
+          bEl.style.color = "";
+          bEl.style.borderColor = "";
+          if (info.status === "EXHAUSTED") {
+            bEl.className = "badge mono";
+            bEl.style.background = "rgba(192,132,252,0.22)";
+            bEl.style.color = "#e9d5ff";
+            bEl.style.borderColor = "rgba(192,132,252,0.55)";
+            if (xEl) xEl.style.borderColor = "rgba(192,132,252,0.52)";
+          } else if (info.status === "STRONG") {
+            bEl.className = "badge b-amber mono";
+            if (xEl) xEl.style.borderColor = "rgba(245,158,11,0.50)";
+          } else if (info.status === "OPEN_SKY") {
+            bEl.className = "badge b-sky mono";
+            if (xEl) xEl.style.borderColor = "rgba(56,189,248,0.42)";
+          } else {
+            bEl.className = "badge b-gray mono";
+            if (xEl) xEl.style.borderColor = baseColor;
+          }
+          if (mEl) mEl.textContent = info.metaText || "1T • Fresh 100%";
+        }
+        applySrBadge("srResBadge", "srResMeta", "srResBox", an.resInfo, "rgba(244,63,94,0.32)");
+        applySrBadge("srSupBadge", "srSupMeta", "srSupBox", an.supInfo, "rgba(16,185,129,0.32)");
+
+        // Dedicated Spike-Wait / Retest-Hold Alert Banner (A+ Mode)
+        const rsBanner = document.getElementById("retestSpikeBanner");
+        const rsTitle = document.getElementById("rsBannerTitle");
+        const rsBadge = document.getElementById("rsBannerBadge");
+        const rsDetail = document.getElementById("rsBannerDetail");
+        if (rsBanner && rsTitle && rsBadge && rsDetail) {
+          if (an.retestInfo && an.retestInfo.isRetestEntry && state.strictness === 6) {
+            rsBanner.classList.remove("hidden");
+            rsBanner.style.borderColor = "rgba(16,185,129,0.62)";
+            rsBanner.style.background = "linear-gradient(135deg, rgba(16,185,129,0.20), rgba(56,189,248,0.10))";
+            rsTitle.textContent = "🎯 A+ RETEST HOLD DETECTED";
+            rsTitle.style.color = "#6ee7b7";
+            rsBadge.className = "badge b-green-solid mono";
+            rsBadge.textContent = "RETEST ENTRY";
+            rsDetail.textContent = `${an.direction} Broken Level $${fmt(an.retestInfo.brokenLevel, pair.decimals)} (${an.retestInfo.brkVolRatio}x Vol breakout, ${an.retestInfo.brkAge} bars baad clean retest hold).`;
+          } else if (an.spikeWaitForRetest && state.strictness === 6) {
+            rsBanner.classList.remove("hidden");
+            rsBanner.style.borderColor = "rgba(245,158,11,0.62)";
+            rsBanner.style.background = "linear-gradient(135deg, rgba(245,158,11,0.20), rgba(249,115,22,0.12))";
+            rsTitle.textContent = "⏳ SPIKE — WAIT FOR RETEST";
+            rsTitle.style.color = "#fcd34d";
+            rsBadge.className = "badge b-amber mono";
+            rsBadge.textContent = `${an.currRangeRatio || 1.9}x RANGE`;
+            rsDetail.textContent = `Badi spike candle bani hai — direct chase block kiya gaya hai. Broken level pullback/retest hold par A+ Sniper Entry milegi.`;
+          } else if (an.retestInfo && an.retestInfo.awaitingRetest && state.strictness === 6) {
+            rsBanner.classList.remove("hidden");
+            rsBanner.style.borderColor = "rgba(56,189,248,0.48)";
+            rsBanner.style.background = "rgba(56,189,248,0.08)";
+            rsTitle.textContent = "👀 RETEST WATCH ACTIVE";
+            rsTitle.style.color = "#7dd3fc";
+            rsBadge.className = "badge b-sky mono";
+            rsBadge.textContent = `${an.retestInfo.brkVolRatio}x BRK`;
+            rsDetail.textContent = `${an.direction} level $${fmt(an.retestInfo.brokenLevel, pair.decimals)} ${an.retestInfo.brkAge} bars pehle strong volume se toota — wapas retest hold ka intezar.`;
+          } else {
+            rsBanner.classList.add("hidden");
+          }
+        }
+
         // Trade Confirmation Verdict Banner
         const banner = document.getElementById("directionBanner");
         if (an.isConfirmed) {
+          const isRet = an.entryType === "RETEST_HOLD";
           if (an.isLong) {
             banner.className = "verdict-box buy";
             banner.innerHTML = `
               <div>
-                <div class="v-title">▲ CONFIRMED BUY / LONG (${an.winProb}% Win)</div>
-                <div class="v-sub">Candle Close + S/R Clear + VWAP Confirmed • Green (Buy) lagayein</div>
+                <div class="v-title">${isRet ? "▲ 🎯 A+ RETEST BUY / LONG" : "▲ CONFIRMED BUY / LONG"} (${an.winProb}% Win)</div>
+                <div class="v-sub">${isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Green (Buy) lagayein"}</div>
               </div>
               <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${an.score}/7</span>
             `;
@@ -4198,8 +4697,8 @@
             banner.className = "verdict-box sell";
             banner.innerHTML = `
               <div>
-                <div class="v-title">▼ CONFIRMED SELL / SHORT (${an.winProb}% Win)</div>
-                <div class="v-sub">Candle Close + S/R Clear + VWAP Confirmed • Red (Sell) lagayein</div>
+                <div class="v-title">${isRet ? "▼ 🎯 A+ RETEST SELL / SHORT" : "▼ CONFIRMED SELL / SHORT"} (${an.winProb}% Win)</div>
+                <div class="v-sub">${isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Red (Sell) lagayein"}</div>
               </div>
               <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${an.score}/7</span>
             `;
@@ -4211,8 +4710,12 @@
             ? `🛡️ ${an.lossDnaBlockedReason} (Loss-prone setup auto-blocked)`
             : an.fakeBreakoutDetected
               ? `🚫 Fake Breakout (${an.fakeBreakoutTag || "TRAP"}): ${an.fakeBreakoutReason}`
+            : an.spikeWaitForRetest
+              ? `⏳ SPIKE — WAIT FOR RETEST: Candle range (${an.currRangeRatio}x avg) bahut badi hai — FOMO chase se bachne ke liye pullback/retest hold ka wait`
+            : (!an.closeMarginOk && !an.is24x7Mode && an.currCleanBreakoutClose)
+              ? `⏳ Weak Close Margin (${an.closeMarginAtr >= 0 ? "+" : ""}${an.closeMarginAtr}× ATR) — Barely-above breakouts avoid karne ke liye strong margin close ka wait`
             : an.doubleConfirmState === "WAITING_5M"
-              ? `⏳ A+ Double Confirmation: Breakout candle close ho gayi — Ab next 5-min candle close ka wait (Reversal check active)`
+              ? `⏳ A+ Double Confirmation: Breakout candle close ho gayi — Ab next 5-min hold ya Retest ka wait (Reversal check active)`
               : an.slHuntingActive
                 ? `🛑 SL Hunting chal rahi hai — Wick/stop-hunt trap khatam hone tak trade roka gaya hai`
                 : !an.hasRealMovement
@@ -4440,7 +4943,7 @@
           waitBoxEl.classList.add("hidden");
           document.getElementById("lvlEntry").textContent = `$${fmt(an.entryLow, pair.decimals)} - $${fmt(an.entryHigh, pair.decimals)}`;
           document.getElementById("lvlSl").textContent = `$${fmt(an.stopLoss, pair.decimals)} (-${an.slPct}%)`;
-          document.getElementById("lvlSlNote").textContent = `Risk: -${an.slPct}% • ${an.direction} SL`;
+          document.getElementById("lvlSlNote").textContent = `Retest-Safe SL • ${an.slAtrBuffer || 0.55}× ATR Buffer`;
           document.getElementById("lvlTp1").textContent = `$${fmt(an.target1, pair.decimals)} (+${an.tp1Pct}%)`;
           document.getElementById("lvlTp2").textContent = `$${fmt(an.target2, pair.decimals)} (+${an.tp2Pct}%)`;
         } else {
@@ -4481,7 +4984,8 @@
         const mBadgeCls = mStrictNum >= 6 ? "b-amber" : (mStrictNum === 5 ? "b-sky" : "b-gray");
         const mBadgeStyle = mStrictNum <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;";
         const mShortTxt = tr.modeShort || (mStrictNum >= 6 ? "A+ 6/7" : (mStrictNum === 5 ? "SMC 5/7" : "FIXED 24×7"));
-        const srcTag = `<span class="badge ${mBadgeCls} mono" style="${mBadgeStyle}">${mShortTxt}</span>` + ((tr.source || "SYSTEM") === "SYSTEM"
+        const retestTag = tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : "";
+        const srcTag = `<span class="badge ${mBadgeCls} mono" style="${mBadgeStyle}">${mShortTxt}</span>` + retestTag + ((tr.source || "SYSTEM") === "SYSTEM"
           ? ``
           : `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">MANUAL</span>`);
         const statusBadge = tr.status === "TP1_HIT"
@@ -4557,7 +5061,7 @@
                 <span class="mono" style="font-size:10px; color:var(--muted);">(${tr.timeframe})</span>
               </div>
               <div style="display:flex; align-items:center; gap:5px;">
-                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>
+                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : ""}
                 ${statusBadge}
                 <button class="btn" style="padding:2px 6px; font-size:10px; color:#fda4af;" onclick="deleteSingleTrade('${tr.id}')">×</button>
               </div>
@@ -4799,16 +5303,18 @@
             smStrip.style.background = "rgba(245,158,11,0.20)";
             smStrip.style.borderColor = "rgba(245,158,11,0.65)";
             smStrip.style.color = "#fcd34d";
-            smModeName.textContent = "🏆 MODE 1: A+ HIGH-WIN";
-            smConfTag.textContent = "SELF-TUNING • 80% GOAL";
-            if (smModeSub) smModeSub.textContent = "5m Double Confirmation + Win-Rate Maximization";
+            smModeName.textContent = tr.entryType === "RETEST_HOLD" ? "🎯 A+ RETEST ENTRY" : "🏆 MODE 1: A+ HIGH-WIN";
+            smConfTag.textContent = tr.entryType === "RETEST_HOLD" ? "RETEST HOLD • 1.5x BRK" : "1.5x VOL • ATR MARGIN";
+            if (smModeSub) smModeSub.textContent = tr.entryType === "RETEST_HOLD"
+              ? `Broken Level Retest Hold • Retest-Safe SL (${tr.slAtrBuffer || 0.55}× ATR)`
+              : `ATR Close-Margin + Anti-Spike + Retest-Safe SL (${tr.slAtrBuffer || 0.55}× ATR)`;
           } else if (mStrict === 5) {
             smStrip.style.background = "rgba(56,189,248,0.20)";
             smStrip.style.borderColor = "rgba(56,189,248,0.65)";
             smStrip.style.color = "#7dd3fc";
             smModeName.textContent = "⚡ MODE 2: BALANCED SMC";
-            smConfTag.textContent = "SELF-LEARNING • NO BLOCK";
-            if (smModeSub) smModeSub.textContent = "Breakout Close + S/R + VWAP • Fakeout Protected";
+            smConfTag.textContent = "S/R TOUCH • 0.20× ATR";
+            if (smModeSub) smModeSub.textContent = `S/R Strength + 0.20× ATR Close Margin + Retest-Safe SL (${tr.slAtrBuffer || 0.45}× ATR)`;
           } else {
             smStrip.style.background = "rgba(192,132,252,0.22)";
             smStrip.style.borderColor = "rgba(192,132,252,0.72)";
@@ -5168,17 +5674,32 @@
             return y;
           };
 
-          // 5. Support & Resistance Lines (if within visible range)
+          // 5. Support & Resistance Lines (with Touch Strength / Exhaustion Tag) + Broken Retest Level Line
           if (state.overlays.levels && an) {
+            const resShort = (an.resInfo && an.resInfo.shortTag) ? ` [${an.resInfo.shortTag}]` : "";
+            const supShort = (an.supInfo && an.supInfo.shortTag) ? ` [${an.supInfo.shortTag}]` : "";
+            const resCol = (an.resInfo && an.resInfo.exhausted) ? "rgba(192,132,252,0.8)" : ((an.resInfo && an.resInfo.strongDefense) ? "rgba(245,158,11,0.8)" : "rgba(244,63,94,0.65)");
+            const resTxt = (an.resInfo && an.resInfo.exhausted) ? "#e9d5ff" : ((an.resInfo && an.resInfo.strongDefense) ? "#fcd34d" : "#fb7185");
+            const supCol = (an.supInfo && an.supInfo.exhausted) ? "rgba(192,132,252,0.8)" : ((an.supInfo && an.supInfo.strongDefense) ? "rgba(245,158,11,0.8)" : "rgba(16,185,129,0.65)");
+            const supTxt = (an.supInfo && an.supInfo.exhausted) ? "#e9d5ff" : ((an.supInfo && an.supInfo.strongDefense) ? "#fcd34d" : "#34d399");
+
             if (an.resistance >= minP && an.resistance <= maxP) {
               const resY = toY(an.resistance);
               const lY = placeY(resY - 3, usedLeftYs, 13, 12, plotH - 6);
-              drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}`, "rgba(244,63,94,0.65)", "#fb7185", false, null, lY, null);
+              drawHorizontalTag(ctx, plotW, axisW, resY, `RES $${fmt(an.resistance, pair.decimals)}${resShort}`, resCol, resTxt, false, null, lY, null);
             }
             if (an.support >= minP && an.support <= maxP) {
               const supY = toY(an.support);
               const lY = placeY(supY - 3, usedLeftYs, 13, 12, plotH - 6);
-              drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}`, "rgba(16,185,129,0.65)", "#34d399", false, null, lY, null);
+              drawHorizontalTag(ctx, plotW, axisW, supY, `SUP $${fmt(an.support, pair.decimals)}${supShort}`, supCol, supTxt, false, null, lY, null);
+            }
+            if (an.retestInfo && an.retestInfo.brokenLevel && an.retestInfo.brokenLevel >= minP && an.retestInfo.brokenLevel <= maxP && state.strictness === 6) {
+              const rtY = toY(an.retestInfo.brokenLevel);
+              const rtLbl = an.retestInfo.isRetestEntry
+                ? `RETEST HOLD $${fmt(an.retestInfo.brokenLevel, pair.decimals)} (${an.retestInfo.brkVolRatio}x)`
+                : `WAIT RETEST $${fmt(an.retestInfo.brokenLevel, pair.decimals)} (${an.retestInfo.brkVolRatio}x)`;
+              const lY = placeY(rtY - 3, usedLeftYs, 13, 12, plotH - 6);
+              drawHorizontalTag(ctx, plotW, axisW, rtY, rtLbl, "rgba(56,189,248,0.85)", "#7dd3fc", false, null, lY, null);
             }
           }
 
