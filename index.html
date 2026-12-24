@@ -1086,6 +1086,14 @@
               <div style="font-size:9.5px; font-weight:900; color:#fda4af; text-transform:uppercase;">5. Loss-DNA Blocker &amp; Profit-DNA Sniper Filter (Fee-Adjusted)</div>
               <div id="aiDnaSummary" style="color:#e2e8f0; margin-top:3px; font-size:10.5px; line-height:1.4;">Loss-DNA Blacklist: None • Profit-DNA Whitelist: Learning (Top 2–3% Sniper Filter Active)</div>
             </div>
+
+            <div style="background:rgba(0,0,0,0.32); padding:7px 8px; border-radius:8px; border-left:3px solid #10b981;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <div style="font-size:9.5px; font-weight:900; color:#34d399; text-transform:uppercase;">6. 100-Trade Pattern Gate (A+ Perfect Profit Only)</div>
+                <button class="btn" style="padding:3px 7px; font-size:9.5px; background:rgba(16,185,129,0.18); border-color:rgba(16,185,129,0.45); color:#6ee7b7;" onclick="analyzeExisting100TradesNow()">🔄 Analyze Now</button>
+              </div>
+              <div id="ai100PatternSummary" style="color:#e2e8f0; margin-top:3px; font-size:10.5px; line-height:1.45;">⏳ 0/100 Closed Trades — 100 trades complete hote hi sirf Perfect Profit Situation mein A+ trade aayega aur Loss Situations block hongi.</div>
+            </div>
           </div>
         </div>
 
@@ -1335,6 +1343,15 @@
           blockedDirections: [],
           lossDnaBlacklist: [],
           profitDnaWhitelist: [],
+          pattern100: {
+            analyzedCount: 0,
+            targetCount: 100,
+            isActive: false,
+            totalWins: 0,
+            totalLosses: 0,
+            perfectSituations: [],
+            lossSituations: []
+          },
           minSniperScoreAPlus: 66,
           minSniperScoreSmc: 60,
           targetWinRatePct: 80,
@@ -1655,7 +1672,94 @@
         }
       }
 
+      function buildSituationFingerprint(obj) {
+        const dir = (obj.direction || "LONG").toUpperCase();
+        const entryTier = obj.entryType === "RETEST_HOLD" ? "RETEST" : "BREAKOUT";
+        const vol = Number(obj.volumeRatio || 1.15);
+        const volTier = vol >= 1.50 ? "HIGH_VOL" : (vol >= 1.10 ? "MID_VOL" : "LOW_VOL");
+        const srAtr = Number(obj.srAtrRoom || 0.65);
+        const srTier = srAtr >= 0.65 ? "CLEAN_SR" : "TIGHT_SR";
+        const mtfOk = obj.mtfAligned !== false;
+        const cvdOk = obj.cvdAligned !== false;
+        const alignTier = (mtfOk && cvdOk) ? "MTF_CVD_OK" : ((mtfOk || cvdOk) ? "PARTIAL_ALIGN" : "WEAK_ALIGN");
+
+        const key = `${dir}|${entryTier}|${volTier}|${srTier}|${alignTier}`;
+        const volLbl = volTier === "HIGH_VOL" ? "High Vol (1.5x+)" : (volTier === "MID_VOL" ? "Mid Vol" : "Low Vol");
+        const srLbl = srTier === "CLEAN_SR" ? "Clean S/R" : "Tight S/R";
+        const alLbl = alignTier === "MTF_CVD_OK" ? "MTF+CVD OK" : (alignTier === "PARTIAL_ALIGN" ? "Partial MTF/CVD" : "Weak MTF/CVD");
+        const label = `${dir} • ${entryTier} • ${volLbl} • ${srLbl} • ${alLbl}`;
+        return { key, label };
+      }
+
+      function run100TradePatternAnalyzer() {
+        const realClosed = state.history.filter(t => t.status !== "ACTIVE");
+        const shadowClosed = (state.shadowHistory || []).filter(t => t.status !== "ACTIVE");
+        const pool = realClosed.length >= 100
+          ? realClosed.slice(0, 100)
+          : [...realClosed, ...shadowClosed].slice(0, 100);
+
+        const analyzedCount = pool.length;
+        const isActive = analyzedCount >= 100;
+        const groups = {};
+        let totalWins = 0;
+        let totalLosses = 0;
+
+        pool.forEach(t => {
+          const fp = buildSituationFingerprint(t);
+          if (!groups[fp.key]) {
+            groups[fp.key] = { key: fp.key, label: fp.label, count: 0, wins: 0, losses: 0, netPnlPct: 0 };
+          }
+          const g = groups[fp.key];
+          const isWin = (t.status === "TP1_HIT" || t.status === "TP2_HIT" || t.status === "BE_WIN") || ((Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT) > 0);
+          const netP = Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT;
+          g.count++;
+          if (isWin) { g.wins++; totalWins++; }
+          else { g.losses++; totalLosses++; }
+          g.netPnlPct = Number((g.netPnlPct + netP).toFixed(2));
+        });
+
+        const allGroups = Object.values(groups).map(g => ({
+          ...g,
+          winRatePct: g.count > 0 ? Math.round((g.wins / g.count) * 100) : 0,
+          avgPnlPct: g.count > 0 ? Number((g.netPnlPct / g.count).toFixed(2)) : 0
+        }));
+
+        // Perfect Profit Situations: recurring winning situations with >= 60% WR & positive Net P&L
+        let perfectSituations = allGroups
+          .filter(g => g.wins >= 2 && g.winRatePct >= 60 && g.netPnlPct > 0)
+          .sort((a, b) => (b.netPnlPct - a.netPnlPct) || (b.winRatePct - a.winRatePct) || (b.wins - a.wins))
+          .slice(0, 6);
+
+        // Fallback if very few trades repeated >= 2 wins: pick top profitable situations
+        if (isActive && perfectSituations.length === 0) {
+          perfectSituations = allGroups
+            .filter(g => g.wins >= 1 && g.netPnlPct > 0)
+            .sort((a, b) => (b.netPnlPct - a.netPnlPct) || (b.winRatePct - a.winRatePct))
+            .slice(0, 4);
+        }
+
+        const perfectKeys = new Set(perfectSituations.map(x => x.key));
+
+        // Loss Situations: all situations that lost money or had more losses than wins
+        const lossSituations = allGroups
+          .filter(g => !perfectKeys.has(g.key) && (g.losses > g.wins || g.netPnlPct <= 0))
+          .sort((a, b) => (b.losses - a.losses) || (a.netPnlPct - b.netPnlPct))
+          .slice(0, 12);
+
+        state.aiPolicy.pattern100 = {
+          analyzedCount,
+          targetCount: 100,
+          isActive,
+          totalWins,
+          totalLosses,
+          perfectSituations,
+          lossSituations,
+          updatedAt: Date.now()
+        };
+      }
+
       function runSelfImprovingAnalyzer(silent = true) {
+        run100TradePatternAnalyzer();
         const sysClosed = state.history.filter(t => t.status !== "ACTIVE" && (t.source || "SYSTEM") === "SYSTEM");
         const shadowClosed = (state.shadowHistory || []).filter(t => t.status !== "ACTIVE");
         const closed = [...sysClosed, ...shadowClosed]
@@ -2070,6 +2174,7 @@
                   const arr = JSON.parse(getReq.result);
                   if (Array.isArray(arr) && arr.length > 0) {
                     state.history = arr;
+                    runSelfImprovingAnalyzer(true);
                     renderAll();
                   }
                 } catch (err) {}
@@ -3830,14 +3935,40 @@
         // Mode 2 SMC [5/7]: S/R Touch Strength + ATR Margin 0.20 (no 1.5x hard-block, no spike block)
         const minVolNeeded = isAPlus ? 1.50 : 0.95;
 
+        const entryType = isRetestEntry ? "RETEST_HOLD" : "BREAKOUT";
+
+        // === 100-TRADE PATTERN GATE (A+ MODE ONLY: ALLOW PERFECT PROFIT SITUATIONS, BLOCK LOSS SITUATIONS) ===
+        const p100 = aiPol.pattern100 || null;
+        let pattern100BlockedReason = "";
+        let pattern100PerfectMatch = null;
+        const currSitFp = buildSituationFingerprint({
+          direction,
+          entryType,
+          volumeRatio: maxVolRatio,
+          srAtrRoom: Number(((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)).toFixed(2)),
+          mtfAligned,
+          cvdAligned
+        });
+
+        if (isAPlus && p100 && p100.isActive) {
+          const lossMatch = (p100.lossSituations || []).find(x => x.key === currSitFp.key);
+          const perfMatch = (p100.perfectSituations || []).find(x => x.key === currSitFp.key);
+          if (lossMatch) {
+            pattern100BlockedReason = `100-Trade Loss Situation Blocked (${lossMatch.wins}W/${lossMatch.losses}L, ${lossMatch.netPnlPct}%): ${lossMatch.label}`;
+          } else if ((p100.perfectSituations || []).length > 0 && !perfMatch) {
+            pattern100BlockedReason = `100-Trade A+ Filter: Current situation (${currSitFp.label}) top Perfect Profit Situations mein nahi hai`;
+          } else if (perfMatch) {
+            pattern100PerfectMatch = perfMatch;
+            sniperScore = Math.min(100, sniperScore + 8);
+          }
+        }
+
         const minSniperReq = isAPlus ? Math.min(72, Number(aiPol.minSniperScoreAPlus || 66)) : Math.min(64, Number(aiPol.minSniperScoreSmc || 60));
-        const effectiveLossDnaBlock = isAPlus ? lossDnaBlockedReason : "";
+        const effectiveLossDnaBlock = isAPlus ? (pattern100BlockedReason || lossDnaBlockedReason) : "";
         const effMinWinProb = isAPlus ? Math.min(72, 66 + Math.min(6, Number(aiPol.bonusWinProb || 0))) : 60;
 
         const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
         const effectiveSniperScore = Math.min(100, sniperScore + smcPriorityBoost);
-
-        const entryType = isRetestEntry ? "RETEST_HOLD" : "BREAKOUT";
         const aPlusConfirmOk = (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
 
         const highProfitQuality = isAPlus
@@ -3879,7 +4010,8 @@
           modeShort,
           sniperScore,
           minSniperReq,
-          lossDnaBlockedReason,
+          lossDnaBlockedReason: effectiveLossDnaBlock || lossDnaBlockedReason,
+          pattern100PerfectMatch,
           mtf1hAligned,
           mtf15Aligned,
           mtfAligned,
@@ -4892,9 +5024,13 @@
             aiCntEl.textContent = `📊 Background Analyzed: ${totalAnalyzedTrades} Trades (${liveTradesCnt} Live • ${shadowTradesCnt} Shadow) • ${scanCnt} Scans`;
           }
           const latestImp = Array.isArray(pol.improvementLog) && pol.improvementLog.length ? pol.improvementLog[0] : null;
-          aiChgEl.textContent = latestImp
+          const p100Info = pol.pattern100 || { analyzedCount: 0, isActive: false, perfectSituations: [], lossSituations: [] };
+          const p100Tag = p100Info.isActive
+            ? ` • 🏆 100-Trade A+ Gate ON (${p100Info.perfectSituations.length} Perfect / ${p100Info.lossSituations.length} Blocked)`
+            : ` • 100-Trade Gate: ${p100Info.analyzedCount}/100`;
+          aiChgEl.textContent = (latestImp
             ? `Latest Upgrade: ${latestImp.change} (${latestImp.pnlImpact})`
-            : `AI Status: ${pol.lastStrategy || "Baseline"} • Net P&L: ${Number(pol.netPnlPct || 0) >= 0 ? "+" : ""}${Number(pol.netPnlPct || 0).toFixed(2)}%`;
+            : `AI Status: ${pol.lastStrategy || "Baseline"} • Net P&L: ${Number(pol.netPnlPct || 0) >= 0 ? "+" : ""}${Number(pol.netPnlPct || 0).toFixed(2)}%`) + p100Tag;
         }
 
         // Render Live Binance Futures Microstructure (OI, Funding, CVD) + MTF + Sniper Score
@@ -5015,10 +5151,8 @@
               <span class="mono ${pnlCls}" style="font-weight:800;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)})</span>
             </div>
 
-            <div class="mini-act-row">
-              <button class="mini-act-btn win" onclick="manualCloseOutcome('${tr.id}', 'TP1_HIT')">🎯 Target 1 Hit</button>
-              <button class="mini-act-btn win" onclick="manualCloseOutcome('${tr.id}', 'TP2_HIT')">🏆 Target 2 Hit</button>
-              <button class="mini-act-btn loss" onclick="manualCloseOutcome('${tr.id}', 'SL_HIT')">❌ Stop Loss Hit</button>
+            <div class="mono" style="margin-top:7px; padding:6px 8px; border-radius:8px; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.32); color:#fcd34d; font-size:10px; font-weight:700; text-align:center;">
+              🔒 Auto-Monitor Only — Chart mein actual TP1 / TP2 / SL hit hone par hi close hoga
             </div>
           </div>
         `;
@@ -5231,6 +5365,22 @@
             const wlTxt = wl.length ? wl.map(x => `${x.label} (${x.wrPct || 80}% WR, +${x.avgNet}%)`).join(" • ") : "80%+ WR Setups (MTF + High Vol + CVD)";
             aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 66}+ (Hard-Block ON) / SMC ${p.minSniperScoreSmc || 60}+ (Self-Learn ON, Block OFF) • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
           }
+
+          const ai100El = document.getElementById("ai100PatternSummary");
+          if (ai100El) {
+            const p100 = p.pattern100 || { analyzedCount: 0, targetCount: 100, isActive: false, perfectSituations: [], lossSituations: [] };
+            if (!p100.isActive) {
+              ai100El.innerHTML = `<span style="color:#fcd34d;"><strong>⏳ ${p100.analyzedCount}/100 Closed Trades Analyzed</strong></span><br><span style="color:#94a3b8;">100 trades complete hote hi website top winning situations ko <strong>A+ Perfect</strong> mark karegi aur loss situations ko <strong>A+ mein block</strong> kar degi.</span>`;
+            } else {
+              const perfHtml = (p100.perfectSituations || []).length
+                ? p100.perfectSituations.slice(0, 4).map(x => `• ${x.label} <strong style="color:#34d399;">(${x.wins}W/${x.losses}L • ${x.winRatePct}% • +${x.netPnlPct}%)</strong>`).join("<br>")
+                : "No repeatable winning situation yet";
+              const lossHtml = (p100.lossSituations || []).length
+                ? p100.lossSituations.slice(0, 4).map(x => `• ${x.label} <strong style="color:#fb7185;">(${x.wins}W/${x.losses}L • ${x.netPnlPct}%)</strong>`).join("<br>")
+                : "None";
+              ai100El.innerHTML = `<span style="color:#34d399;"><strong>✅ 100/100 Trades Analyzed — A+ Perfect-Only Gate ACTIVE</strong> (${p100.totalWins}W / ${p100.totalLosses}L)</span><br><div style="margin-top:4px; color:#6ee7b7;"><strong>🏆 Perfect Profit Situations (A+ Allowed):</strong><br>${perfHtml}</div><div style="margin-top:4px; color:#fda4af;"><strong>🚫 Loss Situations (A+ Blocked):</strong><br>${lossHtml}</div>`;
+            }
+          }
         }
 
         if (state.history.length === 0) {
@@ -5258,6 +5408,15 @@
           blockedDirections: [],
           lossDnaBlacklist: [],
           profitDnaWhitelist: [],
+          pattern100: {
+            analyzedCount: 0,
+            targetCount: 100,
+            isActive: false,
+            totalWins: 0,
+            totalLosses: 0,
+            perfectSituations: [],
+            lossSituations: []
+          },
           minSniperScoreAPlus: 66,
           minSniperScoreSmc: 60,
           targetWinRatePct: 80,
@@ -5276,6 +5435,17 @@
         saveAiPolicy();
         onMarketTick();
         showToast("✓ AI Self-Learning Filters Reset");
+      };
+
+      window.analyzeExisting100TradesNow = function () {
+        runSelfImprovingAnalyzer(false);
+        onMarketTick(true);
+        const p100 = (state.aiPolicy && state.aiPolicy.pattern100) || { analyzedCount: 0, isActive: false, perfectSituations: [], lossSituations: [] };
+        if (p100.isActive) {
+          showToast(`✅ 100 Trades Analyzed: ${p100.perfectSituations.length} Perfect • ${p100.lossSituations.length} Loss Blocked`);
+        } else {
+          showToast(`⏳ Abhi ${p100.analyzedCount}/100 closed trades hain`);
+        }
       };
 
       // =========================================================================
@@ -5527,7 +5697,7 @@
           const recentClosedForPair = state.history.find(
             t => t.pairId === pair.id && t.status !== "ACTIVE" && Number(t.hitTime || t.timestamp || 0) >= twoHoursAgo
           );
-          const levelRef = activeTrade || recentClosedForPair || (an && an.isConfirmed ? an : null);
+          const levelRef = activeTrade || recentClosedForPair || an || null;
 
           let rawMin = Infinity;
           let rawMax = -Infinity;
@@ -5538,6 +5708,15 @@
             const hi = Number(c.high);
             if (!isNaN(lo) && lo > 0 && lo < rawMin) rawMin = lo;
             if (!isNaN(hi) && hi > 0 && hi > rawMax) rawMax = hi;
+          }
+          if (state.overlays.tradeLines && levelRef) {
+            [levelRef.entry, levelRef.stopLoss, levelRef.target1, levelRef.target2].forEach(val => {
+              const num = Number(val);
+              if (!isNaN(num) && num > 0) {
+                if (num < rawMin) rawMin = num;
+                if (num > rawMax) rawMax = num;
+              }
+            });
           }
           if (!isFinite(rawMin) || !isFinite(rawMax) || rawMax <= 0) {
             return;
@@ -5934,30 +6113,8 @@
         showToast("✓ Active Trades Section Mein Save Ho Gaya");
       };
 
-      window.manualCloseOutcome = function (id, outcomeType) {
-        const tr = state.history.find(t => t.id === id);
-        if (!tr) return;
-        tr.hitTime = Date.now();
-        if (outcomeType === "TP1_HIT") {
-          tr.tp1Reached = true;
-          tr.status = "TP1_HIT";
-          tr.hitPrice = tr.target1;
-          tr.pnlPct = Number(tr.tp1Pct || 0.8);
-        } else if (outcomeType === "TP2_HIT") {
-          tr.tp1Reached = true;
-          tr.tp2Reached = true;
-          tr.status = "TP2_HIT";
-          tr.hitPrice = tr.target2;
-          tr.pnlPct = Number(tr.tp2Pct || 1.5);
-        } else {
-          tr.slReached = true;
-          tr.status = "SL_HIT";
-          tr.hitPrice = tr.stopLoss;
-          tr.pnlPct = -Math.abs(Number(tr.slPct || 0.5));
-        }
-        savePermanentVault();
-        renderAll();
-        onOutcomeHit(tr, outcomeType);
+      window.manualCloseOutcome = function () {
+        showToast("🔒 Manual click hit band hai — chart mein actual TP/SL hit hone par hi close hoga");
       };
 
       window.openSignalModal = openSignalModal;
@@ -6039,6 +6196,7 @@
           const parsed = JSON.parse(document.getElementById("backupTextarea").value.trim());
           if (Array.isArray(parsed)) {
             state.history = parsed;
+            runSelfImprovingAnalyzer(false);
             savePermanentVault();
             renderAll();
             closeBackupModal();
@@ -6140,6 +6298,10 @@
           loadAiPolicy();
           loadPermanentVault();
           runSelfImprovingAnalyzer(true);
+          if (state.aiPolicy && state.aiPolicy.pattern100 && state.aiPolicy.pattern100.isActive) {
+            const p100 = state.aiPolicy.pattern100;
+            setTimeout(() => showToast(`✅ Existing 100 Trades Analyzed (${p100.perfectSituations.length} Perfect • ${p100.lossSituations.length} Loss Blocked)`), 900);
+          }
           initInstantSeed();
           applyRestoredUiControls();
           resizeChartCanvas();
