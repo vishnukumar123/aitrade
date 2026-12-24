@@ -5699,27 +5699,32 @@
           );
           const levelRef = activeTrade || recentClosedForPair || an || null;
 
-          let rawMin = Infinity;
-          let rawMax = -Infinity;
+          let candleMin = Infinity;
+          let candleMax = -Infinity;
           for (let i = 0; i < candles.length; i++) {
             const c = candles[i];
             if (!c) continue;
             const lo = Number(c.low);
             const hi = Number(c.high);
-            if (!isNaN(lo) && lo > 0 && lo < rawMin) rawMin = lo;
-            if (!isNaN(hi) && hi > 0 && hi > rawMax) rawMax = hi;
+            if (!isNaN(lo) && lo > 0 && lo < candleMin) candleMin = lo;
+            if (!isNaN(hi) && hi > 0 && hi > candleMax) candleMax = hi;
           }
+          if (!isFinite(candleMin) || !isFinite(candleMax) || candleMax <= 0) {
+            return;
+          }
+
+          let rawMin = candleMin;
+          let rawMax = candleMax;
+          const candleSpan = Math.max(candleMax - candleMin, candleMax * 0.0012);
+          const maxExpand = Math.max(candleSpan * 1.35, candleMax * 0.015);
           if (state.overlays.tradeLines && levelRef) {
             [levelRef.entry, levelRef.stopLoss, levelRef.target1, levelRef.target2].forEach(val => {
               const num = Number(val);
               if (!isNaN(num) && num > 0) {
-                if (num < rawMin) rawMin = num;
-                if (num > rawMax) rawMax = num;
+                if (num < rawMin && (candleMin - num) <= maxExpand) rawMin = num;
+                if (num > rawMax && (num - candleMax) <= maxExpand) rawMax = num;
               }
             });
-          }
-          if (!isFinite(rawMin) || !isFinite(rawMax) || rawMax <= 0) {
-            return;
           }
 
           const vwapBadgeEl = document.getElementById("liveVwapValBadge");
@@ -5882,7 +5887,7 @@
             }
           }
 
-          // 6. Active / Confirmed Trade SL & TP Lines (if within visible range)
+          // 6. Active / Confirmed Trade SL & TP Lines (never squash candles; off-screen levels show compact edge strip)
           if (state.overlays.tradeLines && levelRef) {
             const tLevels = [
               { p: levelRef.target2, lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)}`, col: "#34d399", txt: "#a7f3d0", sh: "TP2" },
@@ -5890,14 +5895,48 @@
               { p: levelRef.entry,   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)}`, col: "#eab308", txt: "#fef08a", sh: "ENTRY" },
               { p: levelRef.stopLoss,lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)}`, col: "#f43f5e", txt: "#fda4af", sh: "SL" }
             ];
+            const offTop = [];
+            const offBot = [];
             tLevels.forEach(lv => {
-              if (lv.p >= minP && lv.p <= maxP) {
-                const y = toY(lv.p);
+              const num = Number(lv.p);
+              if (isNaN(num) || num <= 0) return;
+              if (num >= minP && num <= maxP) {
+                const y = toY(num);
                 const lY = placeY(y - 3, usedLeftYs, 13, 12, plotH - 6);
                 const pY = placeY(y, usedRightYs, 15, 9, plotH - 9);
                 drawHorizontalTag(ctx, plotW, axisW, y, lv.lbl, lv.col, lv.txt, true, lv.sh, lY, pY);
+              } else if (num > maxP) {
+                offTop.push(`${lv.sh} $${fmt(num, pair.decimals)}`);
+              } else {
+                offBot.push(`${lv.sh} $${fmt(num, pair.decimals)}`);
               }
             });
+            if (offTop.length) {
+              const strip = "▲ " + offTop.join(" • ");
+              ctx.save();
+              ctx.font = "bold 9px monospace";
+              const tw = Math.min(plotW - 12, ctx.measureText(strip).width + 10);
+              ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+              ctx.fillRect(6, 4, tw, 15);
+              ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+              ctx.strokeRect(6, 4, tw, 15);
+              ctx.fillStyle = "#fcd34d";
+              ctx.fillText(strip, 10, 14, plotW - 18);
+              ctx.restore();
+            }
+            if (offBot.length) {
+              const strip = "▼ " + offBot.join(" • ");
+              ctx.save();
+              ctx.font = "bold 9px monospace";
+              const tw = Math.min(plotW - 12, ctx.measureText(strip).width + 10);
+              ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+              ctx.fillRect(6, plotH - 18, tw, 15);
+              ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
+              ctx.strokeRect(6, plotH - 18, tw, 15);
+              ctx.fillStyle = "#fda4af";
+              ctx.fillText(strip, 10, plotH - 8, plotW - 18);
+              ctx.restore();
+            }
           }
 
           // 7. Live Price Line + Green Price Tag + Orange TV Countdown Pill on Right Axis
