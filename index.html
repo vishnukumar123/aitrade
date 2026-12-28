@@ -745,6 +745,9 @@
           <div style="font-size:11px; color:var(--muted); margin-top:2px;" class="mono">
             Live: <strong id="heroPrice" style="color:#fff;">$--.--</strong> (<span id="heroChg">0.00%</span>) • Vol: <strong id="heroLiveVol" style="color:#7dd3fc;">--</strong> (<span id="heroVolRatio" style="color:#fcd34d;">1.00x</span>)
           </div>
+          <div style="font-size:10.5px; color:#fcd34d; margin-top:1px;" class="mono">
+            INR: <strong id="heroPriceInr" style="color:#fef08a;">₹--</strong> <span id="heroFxRateTxt" style="color:var(--dim); font-size:9.5px;">(@ ₹85.50/$)</span>
+          </div>
         </div>
 
         <!-- TradingView Style Candle Close Countdown -->
@@ -1289,6 +1292,7 @@
       const MARKET_CACHE_KEY = "inst_smc_market_cache_v6";
       const AI_POLICY_KEY = "inst_smc_ai_policy_v7";
       const SHADOW_VAULT_KEY = "inst_smc_shadow_vault_v6";
+      const FX_CACHE_KEY = "inst_smc_usdinr_rate_v1";
       // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
       const ROUND_TRIP_COST_PCT = 0.12;
 
@@ -1303,6 +1307,7 @@
         popupEnabled: true,
         soundEnabled: true,
         capital: 1000,
+        usdInrRate: Number(localStorage.getItem("inst_smc_usdinr_rate_v1")) || 85.5,
         overlays: {
           ema9: true,
           ema20: true,
@@ -1375,6 +1380,38 @@
           minimumFractionDigits: dec,
           maximumFractionDigits: dec
         });
+      }
+
+      function fmtInr(usdVal) {
+        if (usdVal === null || usdVal === undefined || isNaN(usdVal)) return "₹--";
+        const inr = Number(usdVal) * (state.usdInrRate || 85.5);
+        const absInr = Math.abs(inr);
+        const dec = absInr >= 1000 ? 0 : 2;
+        return "₹" + inr.toLocaleString("en-IN", {
+          minimumFractionDigits: dec,
+          maximumFractionDigits: dec
+        });
+      }
+
+      async function syncUsdInrRate() {
+        const urls = [
+          "https://open.er-api.com/v6/latest/USD",
+          "https://api.exchangerate-api.com/v4/latest/USD"
+        ];
+        for (const url of urls) {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) continue;
+            const d = await res.json();
+            const r = d && d.rates && Number(d.rates.INR);
+            if (r && r > 60 && r < 150) {
+              state.usdInrRate = Number(r.toFixed(2));
+              try { localStorage.setItem(FX_CACHE_KEY, String(state.usdInrRate)); } catch (e) {}
+              renderAll();
+              return;
+            }
+          } catch (e) {}
+        }
       }
 
       function showToast(msg) {
@@ -4718,7 +4755,8 @@
                 <span class="coin-sym">${pair.label}</span>
                 <span class="mono ${chgCls}" style="font-size:11px; font-weight:700;">${sign}${chg.toFixed(2)}%</span>
               </div>
-              <div class="coin-price mono">$${md ? fmt(md.price, pair.decimals) : "--"}</div>
+              <div class="coin-price mono" style="margin:4px 0 1px 0;">$${md ? fmt(md.price, pair.decimals) : "--"}</div>
+              <div class="mono" style="font-size:11px; color:#fcd34d; font-weight:700; margin-bottom:5px;">${md ? fmtInr(md.price) : "₹--"}</div>
               <div class="coin-row3">
                 ${badgeHtml}
                 ${subTag}
@@ -4740,6 +4778,10 @@
         const hPrice = document.getElementById("heroPrice");
         if (hName) hName.textContent = pair.label;
         if (hPrice) hPrice.textContent = "$" + fmt(md.price, pair.decimals);
+        const hPriceInr = document.getElementById("heroPriceInr");
+        if (hPriceInr) hPriceInr.textContent = fmtInr(md.price);
+        const hFxTxt = document.getElementById("heroFxRateTxt");
+        if (hFxTxt) hFxTxt.textContent = `(@ ₹${Number(state.usdInrRate || 85.5).toFixed(2)}/$)`;
 
         const chgEl = document.getElementById("heroChg");
         const sign = md.change24h >= 0 ? "+" : "";
@@ -5088,11 +5130,11 @@
         if (an.isConfirmed) {
           panelEl.classList.remove("hidden");
           waitBoxEl.classList.add("hidden");
-          document.getElementById("lvlEntry").textContent = `$${fmt(an.entryLow, pair.decimals)} - $${fmt(an.entryHigh, pair.decimals)}`;
-          document.getElementById("lvlSl").textContent = `$${fmt(an.stopLoss, pair.decimals)} (-${an.slPct}%)`;
+          document.getElementById("lvlEntry").innerHTML = `$${fmt(an.entryLow, pair.decimals)} - $${fmt(an.entryHigh, pair.decimals)}<div style="font-size:10px; color:#fcd34d; font-weight:700;">${fmtInr(an.entry)}</div>`;
+          document.getElementById("lvlSl").innerHTML = `$${fmt(an.stopLoss, pair.decimals)} (-${an.slPct}%)<div style="font-size:10px; color:#fda4af; opacity:0.9;">${fmtInr(an.stopLoss)}</div>`;
           document.getElementById("lvlSlNote").textContent = `Retest-Safe SL • ${an.slAtrBuffer || 0.55}× ATR Buffer`;
-          document.getElementById("lvlTp1").textContent = `$${fmt(an.target1, pair.decimals)} (+${an.tp1Pct}%)`;
-          document.getElementById("lvlTp2").textContent = `$${fmt(an.target2, pair.decimals)} (+${an.tp2Pct}%)`;
+          document.getElementById("lvlTp1").innerHTML = `$${fmt(an.target1, pair.decimals)} (+${an.tp1Pct}%)<div style="font-size:10px; color:#6ee7b7; opacity:0.9;">${fmtInr(an.target1)}</div>`;
+          document.getElementById("lvlTp2").innerHTML = `$${fmt(an.target2, pair.decimals)} (+${an.tp2Pct}%)<div style="font-size:10px; color:#a7f3d0; opacity:0.9;">${fmtInr(an.target2)}</div>`;
         } else {
           panelEl.classList.add("hidden");
           waitBoxEl.classList.remove("hidden");
@@ -5151,15 +5193,19 @@
             </div>
 
             <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-top:7px; font-size:10px; background:rgba(0,0,0,0.34); padding:6px; border-radius:8px;">
-              <div><span style="color:var(--dim);">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong></div>
-              <div><span class="t-red">SL</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong></div>
-              <div><span class="t-green">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong></div>
-              <div><span class="t-green">TP2</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong></div>
+              <div><span style="color:var(--dim);">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong><br><span style="color:#fcd34d; font-size:9px;">${fmtInr(tr.entry)}</span></div>
+              <div><span class="t-red">SL</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong><br><span style="color:#fda4af; font-size:9px;">${fmtInr(tr.stopLoss)}</span></div>
+              <div><span class="t-green">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong><br><span style="color:#6ee7b7; font-size:9px;">${fmtInr(tr.target1)}</span></div>
+              <div><span class="t-green">TP2</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong><br><span style="color:#a7f3d0; font-size:9px;">${fmtInr(tr.target2)}</span></div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px;">
-              <span class="mono" style="color:#cbd5e1;">Live: <strong>$${fmt(liveP, tr.decimals)}</strong></span>
-              <span class="mono ${pnlCls}" style="font-weight:800;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)})</span>
+              <span class="mono" style="color:#cbd5e1;">Live: <strong>$${fmt(liveP, tr.decimals)}</strong> <span style="color:#fcd34d; font-size:10px;">(${fmtInr(liveP)})</span></span>
+              <span class="mono ${pnlCls}" style="font-weight:800;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)} / ${usd >= 0 ? "+" : "-"}${fmtInr(Math.abs(usd))})</span>
+            </div>
+            <div class="mono" style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:10px; color:var(--muted);">
+              <span>⏱ Execute: <strong style="color:#e2e8f0;">${formatShortDateIST(tr.timestamp)} IST</strong></span>
+              <span style="color:#7dd3fc;">Waiting SL/TP Hit</span>
             </div>
 
             <div class="mono" style="margin-top:7px; padding:6px 8px; border-radius:8px; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.32); color:#fcd34d; font-size:10px; font-weight:700; text-align:center;">
@@ -5213,15 +5259,19 @@
             </div>
 
             <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-top:7px; font-size:10px; background:rgba(0,0,0,0.34); padding:6px; border-radius:8px;">
-              <div><span style="color:var(--dim);">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong></div>
-              <div><span class="t-red">SL ${tr.slReached ? "✕" : ""}</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong></div>
-              <div><span class="t-green">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong></div>
-              <div><span class="t-green">TP2 ${tr.tp2Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong></div>
+              <div><span style="color:var(--dim);">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong><br><span style="color:#fcd34d; font-size:9px;">${fmtInr(tr.entry)}</span></div>
+              <div><span class="t-red">SL ${tr.slReached ? "✕" : ""}</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong><br><span style="color:#fda4af; font-size:9px;">${fmtInr(tr.stopLoss)}</span></div>
+              <div><span class="t-green">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong><br><span style="color:#6ee7b7; font-size:9px;">${fmtInr(tr.target1)}</span></div>
+              <div><span class="t-green">TP2 ${tr.tp2Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong><br><span style="color:#a7f3d0; font-size:9px;">${fmtInr(tr.target2)}</span></div>
             </div>
 
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px;">
-              <span class="mono" style="color:var(--muted);">${outcomeLine} • ${formatShortDateIST(tr.hitTime || tr.timestamp)}</span>
-              <span class="mono ${pnlCls}" style="font-weight:800;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)})</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px; gap:6px;">
+              <span class="mono" style="color:var(--muted);">${outcomeLine} <span style="color:#fcd34d;">(${fmtInr(tr.hitPrice || tr.entry)})</span></span>
+              <span class="mono ${pnlCls}" style="font-weight:800; text-align:right;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)} / ${usd >= 0 ? "+" : "-"}${fmtInr(Math.abs(usd))})</span>
+            </div>
+            <div class="mono" style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.07); font-size:9.5px; color:#cbd5e1; gap:6px; flex-wrap:wrap;">
+              <span>⏱ Execute: <strong style="color:#fff;">${formatShortDateIST(tr.timestamp)}</strong></span>
+              <span>${tr.status === "SL_HIT" ? "❌ SL Hit:" : "🎯 Target Hit:"} <strong style="color:${tr.status === "SL_HIT" ? "#fda4af" : "#6ee7b7"};">${formatShortDateIST(tr.hitTime || tr.timestamp)}</strong></span>
             </div>
           </div>
         `;
@@ -5316,10 +5366,10 @@
         const netPctEl = document.getElementById("statNetPct");
         netPctEl.textContent = `${netPct >= 0 ? "+" : ""}${netPct.toFixed(2)}%`;
         netPctEl.className = `mono ${netPct >= 0 ? "t-green" : "t-red"}`;
-        document.getElementById("statNetUsd").textContent = `${netUsd >= 0 ? "+" : "-"}$${fmt(Math.abs(netUsd), 2)} (on $${fmt(state.capital, 0)})`;
+        document.getElementById("statNetUsd").textContent = `${netUsd >= 0 ? "+" : "-"}$${fmt(Math.abs(netUsd), 2)} / ${netUsd >= 0 ? "+" : "-"}${fmtInr(Math.abs(netUsd))} (on $${fmt(state.capital, 0)})`;
 
-        document.getElementById("statGrossWin").textContent = `+$${fmt(winUsd, 2)} (+${grossWinPct.toFixed(2)}%)`;
-        document.getElementById("statGrossLoss").textContent = `-$${fmt(lossUsd, 2)} (-${grossLossPct.toFixed(2)}%)`;
+        document.getElementById("statGrossWin").textContent = `+$${fmt(winUsd, 2)} / +${fmtInr(winUsd)} (+${grossWinPct.toFixed(2)}%)`;
+        document.getElementById("statGrossLoss").textContent = `-$${fmt(lossUsd, 2)} / -${fmtInr(lossUsd)} (-${grossLossPct.toFixed(2)}%)`;
 
         const listEl = document.getElementById("historyList");
         if (!listEl) return;
@@ -5977,11 +6027,14 @@
           // 8. Closed Trade Banner (if any)
           if (!activeTrade && recentClosedForPair) {
             const isWin = recentClosedForPair.status !== "SL_HIT";
-            const hitTag = recentClosedForPair.status === "TP2_HIT"
+            const exT = formatShortDateIST(recentClosedForPair.timestamp).split(", ")[1] || "";
+            const htT = formatShortDateIST(recentClosedForPair.hitTime || recentClosedForPair.timestamp).split(", ")[1] || "";
+            const timeSuffix = (exT && htT) ? ` • ${exT} → ${htT}` : "";
+            const hitTag = (recentClosedForPair.status === "TP2_HIT"
               ? `TARGET 2 HIT (+${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`
               : recentClosedForPair.status === "TP1_HIT"
                 ? `TARGET 1 HIT (+${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`
-                : `STOP LOSS HIT (${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`;
+                : `STOP LOSS HIT (${Number(recentClosedForPair.pnlPct || 0).toFixed(2)}%)`) + timeSuffix;
 
             const pillW = Math.min(plotW - 16, Math.max(150, hitTag.length * 6.5 + 14));
             ctx.fillStyle = isWin ? "#10b981" : "#f43f5e";
@@ -6068,7 +6121,7 @@
         saveUiPrefs();
         updateClockAndCountdown();
         renderAll();
-        syncBinanceData(false);
+        syncUsdInrRate(); syncBinanceData(false);
       };
 
       window.setStrictness = function (val) {
