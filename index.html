@@ -745,9 +745,7 @@
           <div style="font-size:11px; color:var(--muted); margin-top:2px;" class="mono">
             Live: <strong id="heroPrice" style="color:#fff;">$--.--</strong> (<span id="heroChg">0.00%</span>) • Vol: <strong id="heroLiveVol" style="color:#7dd3fc;">--</strong> (<span id="heroVolRatio" style="color:#fcd34d;">1.00x</span>)
           </div>
-          <div style="font-size:10.5px; color:#fcd34d; margin-top:1px;" class="mono">
-            INR: <strong id="heroPriceInr" style="color:#fef08a;">₹--</strong> <span id="heroFxRateTxt" style="color:var(--dim); font-size:9.5px;">(@ ₹85.50/$)</span>
-          </div>
+
         </div>
 
         <!-- TradingView Style Candle Close Countdown -->
@@ -1394,16 +1392,18 @@
       }
 
       async function syncUsdInrRate() {
-        const urls = [
-          "https://open.er-api.com/v6/latest/USD",
-          "https://api.exchangerate-api.com/v4/latest/USD"
+        const sources = [
+          { url: "https://open.er-api.com/v6/latest/USD", pick: d => d && d.rates && Number(d.rates.INR) },
+          { url: "https://api.frankfurter.app/latest?from=USD&to=INR", pick: d => d && d.rates && Number(d.rates.INR) },
+          { url: "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json", pick: d => d && d.usd && Number(d.usd.inr) },
+          { url: "https://api.exchangerate-api.com/v4/latest/USD", pick: d => d && d.rates && Number(d.rates.INR) }
         ];
-        for (const url of urls) {
+        for (const src of sources) {
           try {
-            const res = await fetch(url);
+            const res = await fetch(src.url);
             if (!res.ok) continue;
             const d = await res.json();
-            const r = d && d.rates && Number(d.rates.INR);
+            const r = src.pick(d);
             if (r && r > 60 && r < 150) {
               state.usdInrRate = Number(r.toFixed(2));
               try { localStorage.setItem(FX_CACHE_KEY, String(state.usdInrRate)); } catch (e) {}
@@ -4778,10 +4778,7 @@
         const hPrice = document.getElementById("heroPrice");
         if (hName) hName.textContent = pair.label;
         if (hPrice) hPrice.textContent = "$" + fmt(md.price, pair.decimals);
-        const hPriceInr = document.getElementById("heroPriceInr");
-        if (hPriceInr) hPriceInr.textContent = fmtInr(md.price);
-        const hFxTxt = document.getElementById("heroFxRateTxt");
-        if (hFxTxt) hFxTxt.textContent = `(@ ₹${Number(state.usdInrRate || 85.5).toFixed(2)}/$)`;
+
 
         const chgEl = document.getElementById("heroChg");
         const sign = md.change24h >= 0 ? "+" : "";
@@ -5799,7 +5796,7 @@
           const maxP = rawMax + pad;
           const denomP = Math.max(maxP - minP, 0.00001);
 
-          const axisW = 68;
+          const axisW = 84;
           const plotW = Math.max(100, w - axisW);
           const plotH = Math.max(100, h - 14);
           const toY = (p) => {
@@ -5807,11 +5804,9 @@
             return Math.max(3, Math.min(plotH - 3, y));
           };
 
-          // 1. Subtle Horizontal Grid + Right Price Axis
+          // 1. Subtle Horizontal Grid + Right Price Axis (USD + INR right underneath)
           ctx.strokeStyle = "rgba(148, 163, 184, 0.10)";
           ctx.lineWidth = 1;
-          ctx.font = "10px monospace";
-          ctx.fillStyle = "#64748b";
           for (let i = 1; i <= 4; i++) {
             const y = (plotH / 5) * i;
             ctx.beginPath();
@@ -5819,7 +5814,12 @@
             ctx.lineTo(plotW, y);
             ctx.stroke();
             const pVal = maxP - ((maxP - minP) / 5) * i;
-            ctx.fillText(fmt(pVal, pair.decimals), plotW + 5, y + 3);
+            ctx.font = "9.5px monospace";
+            ctx.fillStyle = "#64748b";
+            ctx.fillText(fmt(pVal, pair.decimals), plotW + 4, y + 1, axisW - 6);
+            ctx.font = "8.5px monospace";
+            ctx.fillStyle = "#eab308";
+            ctx.fillText(fmtInr(pVal), plotW + 4, y + 11, axisW - 6);
           }
 
           const stepX = plotW / count;
@@ -5905,8 +5905,8 @@
           // Non-overlapping label trackers
           const usedLeftYs = (!activeTrade && recentClosedForPair) ? [20] : [];
           const usedRightYs = [];
-          const livePreviewY = Math.max(12, Math.min(plotH - 22, toY(Number(md.price || candles[candles.length - 1].close))));
-          usedRightYs.push(livePreviewY, livePreviewY + 14);
+          const livePreviewY = Math.max(12, Math.min(plotH - 38, toY(Number(md.price || candles[candles.length - 1].close))));
+          usedRightYs.push(livePreviewY, livePreviewY + 14, livePreviewY + 28);
           const placeY = (rawY, arr, minGap, minB, maxB) => {
             let y = Math.max(minB, Math.min(maxB, rawY));
             for (let t = 0; t < 8; t++) {
@@ -5951,10 +5951,10 @@
           // 6. Active / Confirmed Trade SL & TP Lines (never squash candles; off-screen levels show compact edge strip)
           if (state.overlays.tradeLines && levelRef) {
             const tLevels = [
-              { p: levelRef.target2, lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)}`, col: "#34d399", txt: "#a7f3d0", sh: "TP2" },
-              { p: levelRef.target1, lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)}`, col: "#10b981", txt: "#6ee7b7", sh: "TP1" },
-              { p: levelRef.entry,   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)}`, col: "#eab308", txt: "#fef08a", sh: "ENTRY" },
-              { p: levelRef.stopLoss,lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)}`, col: "#f43f5e", txt: "#fda4af", sh: "SL" }
+              { p: levelRef.target2, lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)} (${fmtInr(levelRef.target2)})`, col: "#34d399", txt: "#a7f3d0", sh: `TP2 ${fmtInr(levelRef.target2)}` },
+              { p: levelRef.target1, lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)} (${fmtInr(levelRef.target1)})`, col: "#10b981", txt: "#6ee7b7", sh: `TP1 ${fmtInr(levelRef.target1)}` },
+              { p: levelRef.entry,   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)} (${fmtInr(levelRef.entry)})`, col: "#eab308", txt: "#fef08a", sh: `ENT ${fmtInr(levelRef.entry)}` },
+              { p: levelRef.stopLoss,lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)} (${fmtInr(levelRef.stopLoss)})`, col: "#f43f5e", txt: "#fda4af", sh: `SL ${fmtInr(levelRef.stopLoss)}` }
             ];
             const offTop = [];
             const offBot = [];
@@ -6000,9 +6000,9 @@
             }
           }
 
-          // 7. Live Price Line + Green Price Tag + Orange TV Countdown Pill on Right Axis
+          // 7. Live Price Line + Green USD Tag + Gold INR Tag + Orange TV Countdown Pill on Right Axis
           const livePrice = Number(md.price || candles[candles.length - 1].close);
-          const liveY = Math.max(12, Math.min(plotH - 22, toY(livePrice)));
+          const liveY = Math.max(12, Math.min(plotH - 38, toY(livePrice)));
           ctx.setLineDash([2, 3]);
           ctx.strokeStyle = "#94a3b8";
           ctx.lineWidth = 1;
@@ -6015,14 +6015,20 @@
           ctx.fillStyle = "#10b981";
           ctx.fillRect(plotW + 2, liveY - 9, axisW - 4, 15);
           ctx.fillStyle = "#032219";
-          ctx.font = "bold 10px monospace";
-          ctx.fillText(fmt(livePrice, pair.decimals), plotW + 5, liveY + 2);
+          ctx.font = "bold 9.5px monospace";
+          ctx.fillText("$" + fmt(livePrice, pair.decimals), plotW + 4, liveY + 2, axisW - 8);
+
+          ctx.fillStyle = "#facc15";
+          ctx.fillRect(plotW + 2, liveY + 6, axisW - 4, 15);
+          ctx.fillStyle = "#070a0f";
+          ctx.font = "bold 9.5px monospace";
+          ctx.fillText(fmtInr(livePrice), plotW + 4, liveY + 17, axisW - 8);
 
           ctx.fillStyle = "#f97316";
-          ctx.fillRect(plotW + 2, liveY + 6, axisW - 4, 14);
+          ctx.fillRect(plotW + 2, liveY + 21, axisW - 4, 14);
           ctx.fillStyle = "#ffffff";
           ctx.font = "bold 9.5px monospace";
-          ctx.fillText(state.currentCountdownText || "00:00", plotW + 12, liveY + 16);
+          ctx.fillText(state.currentCountdownText || "00:00", plotW + 22, liveY + 31, axisW - 8);
 
           // 8. Closed Trade Banner (if any)
           if (!activeTrade && recentClosedForPair) {
@@ -6069,7 +6075,8 @@
           ctx.fillStyle = strokeCol;
           ctx.fillRect(plotW + 2, py - 7, axisW - 4, 14);
           ctx.fillStyle = "#06080c";
-          ctx.fillText(pillShort || label, plotW + 6, py + 3);
+          ctx.font = "bold 8.5px monospace";
+          ctx.fillText(pillShort || label, plotW + 4, py + 3, axisW - 8);
         } else {
           ctx.fillStyle = textCol;
           ctx.fillText(label, 6, ly);
@@ -6416,9 +6423,12 @@
           setInterval(tickSimulator, 1800);
           setInterval(() => syncBinanceData(false), 30000);
 
+          setInterval(syncUsdInrRate, 600000);
+
           setTimeout(() => {
             resizeChartCanvas();
             scheduleChartDraw();
+            syncUsdInrRate();
             syncBinanceData(false);
           }, 120);
         } catch (err) {
