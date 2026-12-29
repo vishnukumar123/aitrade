@@ -1025,7 +1025,7 @@
         </div>
 
         <div class="soft-box" style="display:flex; align-items:center; justify-content:space-between; gap:8px; border-color:rgba(16,185,129,0.35); background:rgba(16,185,129,0.08);">
-          <span style="font-size:11px; color:#6ee7b7; font-weight:700;">🔒 Permanent Storage Active</span>
+          <span style="font-size:11px; color:#6ee7b7; font-weight:700;">🔒 Unlimited IndexedDB • Zero Auto-Delete</span>
           <div style="display:flex; gap:5px;">
             <button class="btn" style="padding:5px 9px; font-size:10px; background:rgba(16,185,129,0.2); border-color:rgba(16,185,129,0.45); color:#a7f3d0;" onclick="openBackupModal()">Backup / Restore</button>
             <button id="resetAllBtn" class="btn" style="padding:5px 9px; font-size:10px; background:rgba(244,63,94,0.16); border-color:rgba(244,63,94,0.4); color:#fda4af;" onclick="handleResetAll()">Reset All</button>
@@ -1067,13 +1067,12 @@
               <div id="aiLearnerStatus" style="font-size:10.5px; color:var(--muted);">Market mood + Profit/Loss data dono se khud ko improve karta hai</div>
             </div>
             <div style="display:flex; gap:4px; align-items:center;">
-              <span id="aiLearnerBadge" class="badge b-sky mono">ACTIVE</span>
-              <button class="btn" style="padding:4px 7px; font-size:10px;" onclick="resetLearnedPolicy()">Reset AI</button>
+              <span id="aiLearnerBadge" class="badge b-sky mono">CONTINUOUS</span>
             </div>
           </div>
 
           <div id="aiLearnerMetrics" class="mono" style="font-size:10px; color:#cbd5e1; background:rgba(0,0,0,0.36); padding:7px; border-radius:8px; margin-bottom:7px; line-height:1.45;">
-            Min Vol: 1.30x • S/R: 0.65x ATR • Net P&amp;L: 0.00%
+            A+: 1.50x Vol (Rev 1.30x) • SMC: 1.15x • Fixed: 1.20x • Net P&amp;L: 0.00%
           </div>
 
           <div style="display:flex; flex-direction:column; gap:6px; font-size:11px;">
@@ -1093,8 +1092,11 @@
             </div>
 
             <div style="background:rgba(0,0,0,0.28); padding:7px 8px; border-radius:8px; border-left:3px solid #c084fc;">
-              <div style="font-size:9.5px; font-weight:900; color:#d8b4fe; text-transform:uppercase;">4. Kya Improvement Kiya (Before → After Log)</div>
-              <div id="aiImprovementLogList" class="mono" style="color:#e2e8f0; margin-top:3px; font-size:10px; line-height:1.45;">Abhi baseline filters chal rahe hain. Koi badlav hote hi Before → After yahan record hoga.</div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <div style="font-size:9.5px; font-weight:900; color:#d8b4fe; text-transform:uppercase;">4. Improvement Log (Unlimited • Before → After)</div>
+                <button id="toggleAllLogsBtn" class="btn hidden" style="padding:2px 6px; font-size:9px;" onclick="toggleShowAllLogs()">Show All</button>
+              </div>
+              <div id="aiImprovementLogList" class="mono" style="color:#e2e8f0; margin-top:3px; font-size:10px; line-height:1.45; max-height:190px; overflow-y:auto;">Abhi continuous learning active hai. Naye blocks ya tuning upgrades hote hi sabhi entries yahan permanently save hongi.</div>
             </div>
 
             <div style="background:rgba(0,0,0,0.28); padding:7px 8px; border-radius:8px; border-left:3px solid #f43f5e;">
@@ -1102,16 +1104,36 @@
               <div id="aiDnaSummary" style="color:#e2e8f0; margin-top:3px; font-size:10.5px; line-height:1.4;">Loss-DNA Blacklist: None • Profit-DNA Whitelist: Learning (Top 2–3% Sniper Filter Active)</div>
             </div>
 
-            <div style="background:rgba(0,0,0,0.32); padding:7px 8px; border-radius:8px; border-left:3px solid #10b981;">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                <div style="font-size:9.5px; font-weight:900; color:#34d399; text-transform:uppercase;">6. 100-Trade Pattern Gate (A+ Perfect Profit Only)</div>
-                <button class="btn" style="padding:3px 7px; font-size:9.5px; background:rgba(16,185,129,0.18); border-color:rgba(16,185,129,0.45); color:#6ee7b7;" onclick="analyzeExisting100TradesNow()">🔄 Analyze Now</button>
+            <div style="background:rgba(0,0,0,0.34); padding:8px; border-radius:8px; border-left:3px solid #f59e0b;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+                <div style="font-size:9.5px; font-weight:900; color:#fcd34d; text-transform:uppercase;">6. ▲ Unlimited Pyramid Engine (Live + Shadow)</div>
+                <button class="btn" style="padding:3px 7px; font-size:9.5px; background:rgba(245,158,11,0.18); border-color:rgba(245,158,11,0.45); color:#fcd34d;" onclick="analyzeExisting100TradesNow()">🔄 Rebuild</button>
               </div>
-              <div id="ai100PatternSummary" style="color:#e2e8f0; margin-top:3px; font-size:10.5px; line-height:1.45;">⏳ 0/100 Closed Trades — 100 trades complete hote hi sirf Perfect Profit Situation mein A+ trade aayega aur Loss Situations block hongi.</div>
+              <div id="pyramidLayersBar" class="mono" style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px; font-size:9.5px; margin-bottom:6px; text-align:center;">
+                <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.32); border-radius:7px; padding:4px 2px;"><span style="color:#94a3b8; font-size:8px;">100T BLOCKS</span><br><strong id="pyrBlocksCnt" style="color:#fcd34d;">0</strong></div>
+                <div style="background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.30); border-radius:7px; padding:4px 2px;"><span style="color:#94a3b8; font-size:8px;">1K MEGA</span><br><strong id="pyrMegaCnt" style="color:#7dd3fc;">0</strong></div>
+                <div style="background:rgba(192,132,252,0.10); border:1px solid rgba(192,132,252,0.30); border-radius:7px; padding:4px 2px;"><span style="color:#94a3b8; font-size:8px;">10K ERAS</span><br><strong id="pyrEraCnt" style="color:#d8b4fe;">0</strong></div>
+                <div style="background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.30); border-radius:7px; padding:4px 2px;"><span style="color:#94a3b8; font-size:8px;">FORMING</span><br><strong id="pyrFormCnt" style="color:#6ee7b7;">0/100</strong></div>
+              </div>
+              <div id="ai100PatternSummary" style="color:#e2e8f0; font-size:10px; line-height:1.4; margin-bottom:6px;">⏳ 0/100 Closed Trades (Live + Shadow) — Block #1 bante hi Pyramid Option A (A+: Apex+Proven • SMC: +Testing • Demoted/Loss: Shadow Recovery) activate hoga.</div>
+              <div class="hf-bar" style="margin-bottom:6px;" id="pyrFilterBar">
+                <button class="hf-p active" style="padding:4px 6px; font-size:9.5px;" data-pf="ALL" onclick="setPyramidFilter('ALL')">All</button>
+                <button class="hf-p" style="padding:4px 6px; font-size:9.5px;" data-pf="APEX" onclick="setPyramidFilter('APEX')">▲ Apex</button>
+                <button class="hf-p" style="padding:4px 6px; font-size:9.5px;" data-pf="PROVEN" onclick="setPyramidFilter('PROVEN')">⬆ Proven</button>
+                <button class="hf-p" style="padding:4px 6px; font-size:9.5px;" data-pf="TESTING" onclick="setPyramidFilter('TESTING')">🧪 Test</button>
+                <button class="hf-p" style="padding:4px 6px; font-size:9.5px;" data-pf="DEMOTED" onclick="setPyramidFilter('DEMOTED')">⏸ Demoted</button>
+                <button class="hf-p" style="padding:4px 6px; font-size:9.5px;" data-pf="LOSS_POOL" onclick="setPyramidFilter('LOSS_POOL')">🚫 Loss</button>
+              </div>
+              <div id="pyramidSituationsList" class="mono" style="max-height:240px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; font-size:9.5px;"></div>
+              <div id="pyramidBlocksList" class="mono" style="margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08); max-height:130px; overflow-y:auto; font-size:9.5px; color:#cbd5e1;"></div>
             </div>
           </div>
         </div>
 
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:11px; font-weight:800; color:#cbd5e1;">📋 All Real Trades (Permanent)</span>
+          <button id="toggleAllHistBtn" class="btn hidden" style="padding:3px 7px; font-size:9.5px;" onclick="toggleShowAllHistory()">Show All</button>
+        </div>
         <div id="historyList"></div>
       </div>
     </section>
@@ -1276,7 +1298,7 @@
         <div style="font-size:14px; font-weight:800;">Backup &amp; Restore Trade Vault</div>
         <button class="btn" style="padding:4px 8px;" onclick="closeBackupModal()">✕</button>
       </div>
-      <p style="font-size:11px; color:var(--muted); margin-top:4px;">Apna JSON backup string copy karke save rakhein ya paste karke restore karein:</p>
+      <p style="font-size:11px; color:var(--muted); margin-top:4px;">Full v11 Backup (Live + Shadow + Pyramid + AI Log). Old array backup bhi restore hota hai:</p>
       <textarea id="backupTextarea" class="b-area mono" rows="5"></textarea>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button class="btn" style="background:var(--amber); color:#070a0f; border:none; padding:9px;" onclick="copyBackupText()">Copy Backup</button>
@@ -1304,6 +1326,7 @@
       const MARKET_CACHE_KEY = "inst_smc_market_cache_v6";
       const AI_POLICY_KEY = "inst_smc_ai_policy_v7";
       const SHADOW_VAULT_KEY = "inst_smc_shadow_vault_v6";
+      const PYRAMID_KEY = "inst_smc_pyramid_v11";
       const FX_CACHE_KEY = "inst_smc_usdinr_rate_v1";
       // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
       const ROUND_TRIP_COST_PCT = 0.12;
@@ -1314,12 +1337,16 @@
       }
 
       // Bg Alert, Pop-up, and Sound are ALWAYS ON by default (no screen clutter buttons)
+      const shadowCandlesSeen = {};
       const state = {
         selectedPairId: "ETHUSD",
         timeframe: "5m",
         strictness: 6, // 6 = A+ High-Win, 5 = Balanced SMC, 3 = Static Fixed S/R+Vol+BB+RSI+ATR
         activeTab: "scanner",
         closedFilter: "all",
+        pyramidFilter: "ALL",
+        showAllLogs: false,
+        showAllHistory: false,
         bgAlert: true,
         popupEnabled: true,
         soundEnabled: true,
@@ -1339,6 +1366,20 @@
         analysesByMode: { 6: {}, 5: {}, 3: {} },
         history: [],
         shadowHistory: [],
+        pyramid: {
+          version: 11,
+          totalClosed: 0,
+          liveClosed: 0,
+          shadowClosed: 0,
+          blocks: [],
+          megaBlocks: [],
+          eras: [],
+          formingBlock: { blockNum: 1, count: 0, liveCount: 0, shadowCount: 0, wins: 0, losses: 0, netPnlPct: 0 },
+          situations: {},
+          tierCounts: { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 },
+          prevTierMap: {},
+          updatedAt: 0
+        },
         cooldowns: {},
         alertedCandles: {},
         alertedFakeBreakouts: {},
@@ -1596,11 +1637,29 @@
         return null;
       }
 
-      function saveAiPolicy() {
+      let lastAuxIdbSaveTs = 0;
+      function saveAiPolicy(forceIdb = false) {
+        // Never trim shadowHistory or improvementLog — IndexedDB stores unlimited copies!
+        const now = Date.now();
         try {
           localStorage.setItem(AI_POLICY_KEY, JSON.stringify(state.aiPolicy));
-          localStorage.setItem(SHADOW_VAULT_KEY, JSON.stringify(state.shadowHistory.slice(0, 120)));
-        } catch (e) {}
+        } catch (eQuota1) {}
+        try {
+          const sJson = JSON.stringify(state.shadowHistory);
+          if (sJson.length < 1800000) {
+            localStorage.setItem(SHADOW_VAULT_KEY, sJson);
+          }
+        } catch (eQuota2) {}
+        try {
+          const pJson = JSON.stringify(state.pyramid);
+          if (pJson.length < 1500000) {
+            localStorage.setItem(PYRAMID_KEY, pJson);
+          }
+        } catch (eQuota3) {}
+        if (forceIdb || now - lastAuxIdbSaveTs > 8000) {
+          lastAuxIdbSaveTs = now;
+          saveAllToIndexedDB();
+        }
       }
 
       function loadAiPolicy() {
@@ -1620,10 +1679,21 @@
               };
             }
           }
+        } catch (e) {}
+        try {
           const sRaw = localStorage.getItem(SHADOW_VAULT_KEY);
           if (sRaw) {
             const sArr = JSON.parse(sRaw);
             if (Array.isArray(sArr)) state.shadowHistory = sArr;
+          }
+        } catch (e) {}
+        try {
+          const pRaw = localStorage.getItem(PYRAMID_KEY);
+          if (pRaw) {
+            const pObj = JSON.parse(pRaw);
+            if (pObj && typeof pObj === "object" && pObj.situations) {
+              state.pyramid = { ...state.pyramid, ...pObj };
+            }
           }
         } catch (e) {}
       }
@@ -1723,9 +1793,7 @@
           reason: reasonText,
           pnlImpact: pnlImpactText
         });
-        if (state.aiPolicy.improvementLog.length > 15) {
-          state.aiPolicy.improvementLog.pop();
-        }
+        // Unlimited improvement log — never auto-delete
       }
 
       function buildSituationFingerprint(obj) {
@@ -1747,71 +1815,395 @@
         return { key, label };
       }
 
-      function run100TradePatternAnalyzer() {
-        const realClosed = state.history.filter(t => t.status !== "ACTIVE");
-        const shadowClosed = (state.shadowHistory || []).filter(t => t.status !== "ACTIVE");
-        const pool = realClosed.length >= 100
-          ? realClosed.slice(0, 100)
-          : [...realClosed, ...shadowClosed].slice(0, 100);
+      const PYR_TIER_RANK = { APEX: 4, PROVEN: 3, TESTING: 2, DEMOTED: 1, LOSS_POOL: 0 };
+      const PYR_TIER_META = {
+        APEX:      { label: "▲ APEX",     cls: "b-amber",       color: "#fcd34d" },
+        PROVEN:    { label: "⬆ PROVEN",   cls: "b-green",       color: "#6ee7b7" },
+        TESTING:   { label: "🧪 TEST",    cls: "b-sky",         color: "#7dd3fc" },
+        DEMOTED:   { label: "⏸ DEMOTED",  cls: "b-gray",        color: "#cbd5e1" },
+        LOSS_POOL: { label: "🚫 LOSS",    cls: "b-red",         color: "#fda4af" }
+      };
 
-        const analyzedCount = pool.length;
-        const isActive = analyzedCount >= 100;
-        const groups = {};
-        let totalWins = 0;
-        let totalLosses = 0;
+      function getCombinedClosedPoolChrono() {
+        const seen = new Set();
+        const out = [];
+        const pushList = (arr, isShadow) => {
+          (arr || []).forEach(t => {
+            if (!t || t.status === "ACTIVE" || !t.id || seen.has(t.id)) return;
+            seen.add(t.id);
+            out.push({ t, isShadow: isShadow || (t.source === "SHADOW") });
+          });
+        };
+        pushList(state.history, false);
+        pushList(state.shadowHistory, true);
+        out.sort((a, b) => Number(a.t.hitTime || a.t.timestamp || 0) - Number(b.t.hitTime || b.t.timestamp || 0));
+        return out;
+      }
 
-        pool.forEach(t => {
-          const fp = buildSituationFingerprint(t);
-          if (!groups[fp.key]) {
-            groups[fp.key] = { key: fp.key, label: fp.label, count: 0, wins: 0, losses: 0, netPnlPct: 0 };
-          }
-          const g = groups[fp.key];
-          const isWin = (t.status === "TP1_HIT" || t.status === "TP2_HIT" || t.status === "BE_WIN") || ((Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT) > 0);
-          const netP = Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT;
-          g.count++;
-          if (isWin) { g.wins++; totalWins++; }
-          else { g.losses++; totalLosses++; }
-          g.netPnlPct = Number((g.netPnlPct + netP).toFixed(2));
+      function rebuildPyramidEngine() {
+        const pool = getCombinedClosedPoolChrono();
+        const prevTiers = (state.pyramid && state.pyramid.prevTierMap) ? state.pyramid.prevTierMap : {};
+        const prevBlockCount = (state.pyramid && Array.isArray(state.pyramid.blocks)) ? state.pyramid.blocks.length : 0;
+
+        const blockSize = 100;
+        const blocks = [];
+        const numFullBlocks = Math.floor(pool.length / blockSize);
+        let liveClosedTotal = 0;
+        let shadowClosedTotal = 0;
+
+        const makeEmptySit = (fp) => ({
+          key: fp.key,
+          label: fp.label,
+          count: 0, wins: 0, losses: 0, netPnlPct: 0,
+          liveCount: 0, liveWins: 0, liveLosses: 0, liveNetPnlPct: 0,
+          shadowCount: 0, shadowWins: 0, shadowLosses: 0, shadowNetPnlPct: 0
         });
 
-        const allGroups = Object.values(groups).map(g => ({
-          ...g,
-          winRatePct: g.count > 0 ? Math.round((g.wins / g.count) * 100) : 0,
-          avgPnlPct: g.count > 0 ? Number((g.netPnlPct / g.count).toFixed(2)) : 0
-        }));
+        const addTradeToSit = (sit, t, isShadow) => {
+          const netP = Number(t.pnlPct || 0) - ROUND_TRIP_COST_PCT;
+          const isWin = netP > 0;
+          sit.count++;
+          if (isWin) sit.wins++; else sit.losses++;
+          sit.netPnlPct = Number((sit.netPnlPct + netP).toFixed(2));
+          if (isShadow) {
+            sit.shadowCount++;
+            if (isWin) sit.shadowWins++; else sit.shadowLosses++;
+            sit.shadowNetPnlPct = Number((sit.shadowNetPnlPct + netP).toFixed(2));
+          } else {
+            sit.liveCount++;
+            if (isWin) sit.liveWins++; else sit.liveLosses++;
+            sit.liveNetPnlPct = Number((sit.liveNetPnlPct + netP).toFixed(2));
+          }
+          return { netP, isWin };
+        };
 
-        // Perfect Profit Situations: recurring winning situations with >= 60% WR & positive Net P&L
-        let perfectSituations = allGroups
-          .filter(g => g.wins >= 2 && g.winRatePct >= 60 && g.netPnlPct > 0)
-          .sort((a, b) => (b.netPnlPct - a.netPnlPct) || (b.winRatePct - a.winRatePct) || (b.wins - a.wins))
-          .slice(0, 6);
+        // Master cumulative situation map across ALL trades (NO caps!)
+        const allSits = {};
+        const ensureMaster = (fp) => {
+          if (!allSits[fp.key]) {
+            allSits[fp.key] = {
+              ...makeEmptySit(fp),
+              blocksAppeared: 0,
+              blocksProfitable: 0,
+              blocksLosing: 0,
+              top10Appearances: 0,
+              latestBlockNum: 0,
+              latestBlockNet: 0,
+              megaAppeared: 0,
+              megaProfitable: 0,
+              latestMegaNet: 0,
+              eraAppeared: 0,
+              eraProfitable: 0,
+              recCount: 0, recWins: 0, recLosses: 0, recNetPnlPct: 0,
+              tier: "TESTING",
+              priorityScore: 10,
+              recoveredFrom: null,
+              livePenalty: false
+            };
+          }
+          return allSits[fp.key];
+        };
 
-        // Fallback if very few trades repeated >= 2 wins: pick top profitable situations
-        if (isActive && perfectSituations.length === 0) {
-          perfectSituations = allGroups
-            .filter(g => g.wins >= 1 && g.netPnlPct > 0)
-            .sort((a, b) => (b.netPnlPct - a.netPnlPct) || (b.winRatePct - a.winRatePct))
-            .slice(0, 4);
+        // LAYER 2: Completed 100-Trade Blocks (#1, #2, #3 ... Unlimited)
+        for (let b = 0; b < numFullBlocks; b++) {
+          const chunk = pool.slice(b * blockSize, (b + 1) * blockSize);
+          const blockNum = b + 1;
+          const bSits = {};
+          let bLive = 0, bShd = 0, bWins = 0, bLosses = 0, bNet = 0;
+          const startTs = Number(chunk[0].t.timestamp || chunk[0].t.hitTime || 0);
+          const endTs = Number(chunk[chunk.length - 1].t.hitTime || chunk[chunk.length - 1].t.timestamp || 0);
+
+          chunk.forEach(({ t, isShadow }) => {
+            const fp = buildSituationFingerprint(t);
+            if (!bSits[fp.key]) bSits[fp.key] = makeEmptySit(fp);
+            const r = addTradeToSit(bSits[fp.key], t, isShadow);
+            addTradeToSit(ensureMaster(fp), t, isShadow);
+            if (isShadow) { bShd++; shadowClosedTotal++; } else { bLive++; liveClosedTotal++; }
+            if (r.isWin) bWins++; else bLosses++;
+            bNet = Number((bNet + r.netP).toFixed(2));
+          });
+
+          const rankedSits = Object.values(bSits).map(x => ({
+            ...x,
+            winRatePct: x.count > 0 ? Math.round((x.wins / x.count) * 100) : 0
+          })).sort((a, b2) => (b2.netPnlPct - a.netPnlPct) || (b2.winRatePct - a.winRatePct) || (b2.wins - a.wins));
+
+          const top10ProfitKeys = rankedSits.filter(x => x.netPnlPct > 0).slice(0, 10).map(x => x.key);
+          const top10Set = new Set(top10ProfitKeys);
+          const profitSitCount = rankedSits.filter(x => x.netPnlPct > 0).length;
+          const lossSitCount = rankedSits.filter(x => x.netPnlPct <= 0).length;
+
+          rankedSits.forEach((x, idx) => {
+            x.rank = idx + 1;
+            const ms = allSits[x.key];
+            ms.blocksAppeared++;
+            if (x.netPnlPct > 0) ms.blocksProfitable++; else ms.blocksLosing++;
+            if (top10Set.has(x.key)) ms.top10Appearances++;
+            ms.latestBlockNum = blockNum;
+            ms.latestBlockNet = x.netPnlPct;
+          });
+
+          blocks.push({
+            blockNum,
+            startTs,
+            endTs,
+            count: chunk.length,
+            liveCount: bLive,
+            shadowCount: bShd,
+            wins: bWins,
+            losses: bLosses,
+            winRatePct: chunk.length > 0 ? Math.round((bWins / chunk.length) * 100) : 0,
+            netPnlPct: bNet,
+            profitSitCount,
+            lossSitCount,
+            top10ProfitKeys,
+            situations: Object.fromEntries(rankedSits.map(x => [x.key, x]))
+          });
         }
 
-        const perfectKeys = new Set(perfectSituations.map(x => x.key));
+        // LAYER 3: 1,000-Trade Mega Blocks (10 x 100-Trade Blocks each)
+        const megaBlocks = [];
+        const numFullMegas = Math.floor(blocks.length / 10);
+        for (let m = 0; m < numFullMegas; m++) {
+          const mSlice = blocks.slice(m * 10, (m + 1) * 10);
+          const mSits = {};
+          let mWins = 0, mLosses = 0, mNet = 0;
+          mSlice.forEach(blk => {
+            mWins += blk.wins;
+            mLosses += blk.losses;
+            mNet = Number((mNet + blk.netPnlPct).toFixed(2));
+            Object.values(blk.situations).forEach(x => {
+              if (!mSits[x.key]) mSits[x.key] = { key: x.key, label: x.label, count: 0, wins: 0, losses: 0, netPnlPct: 0 };
+              const ms = mSits[x.key];
+              ms.count += x.count; ms.wins += x.wins; ms.losses += x.losses;
+              ms.netPnlPct = Number((ms.netPnlPct + x.netPnlPct).toFixed(2));
+            });
+          });
+          Object.values(mSits).forEach(x => {
+            const master = allSits[x.key];
+            if (!master) return;
+            master.megaAppeared++;
+            if (x.netPnlPct > 0) master.megaProfitable++;
+            master.latestMegaNet = x.netPnlPct;
+          });
+          megaBlocks.push({
+            megaNum: m + 1,
+            fromBlock: m * 10 + 1,
+            toBlock: (m + 1) * 10,
+            wins: mWins,
+            losses: mLosses,
+            netPnlPct: mNet,
+            winRatePct: (mWins + mLosses) > 0 ? Math.round((mWins / (mWins + mLosses)) * 100) : 0,
+            situations: mSits
+          });
+        }
 
-        // Loss Situations: all situations that lost money or had more losses than wins
-        const lossSituations = allGroups
-          .filter(g => !perfectKeys.has(g.key) && (g.losses > g.wins || g.netPnlPct <= 0))
-          .sort((a, b) => (b.losses - a.losses) || (a.netPnlPct - b.netPnlPct))
-          .slice(0, 12);
+        // LAYER 3B: 10,000-Trade Eras (10 x 1,000-Trade Mega Blocks each)
+        const eras = [];
+        const numFullEras = Math.floor(megaBlocks.length / 10);
+        for (let e = 0; e < numFullEras; e++) {
+          const eSlice = megaBlocks.slice(e * 10, (e + 1) * 10);
+          const eSits = {};
+          let eWins = 0, eLosses = 0, eNet = 0;
+          eSlice.forEach(mg => {
+            eWins += mg.wins; eLosses += mg.losses;
+            eNet = Number((eNet + mg.netPnlPct).toFixed(2));
+            Object.values(mg.situations).forEach(x => {
+              if (!eSits[x.key]) eSits[x.key] = { key: x.key, netPnlPct: 0, count: 0 };
+              eSits[x.key].netPnlPct = Number((eSits[x.key].netPnlPct + x.netPnlPct).toFixed(2));
+              eSits[x.key].count += x.count;
+            });
+          });
+          Object.values(eSits).forEach(x => {
+            const master = allSits[x.key];
+            if (!master) return;
+            master.eraAppeared++;
+            if (x.netPnlPct > 0) master.eraProfitable++;
+          });
+          eras.push({
+            eraNum: e + 1,
+            fromMega: e * 10 + 1,
+            toMega: (e + 1) * 10,
+            wins: eWins,
+            losses: eLosses,
+            netPnlPct: eNet
+          });
+        }
 
-        state.aiPolicy.pattern100 = {
-          analyzedCount,
-          targetCount: 100,
-          isActive,
-          totalWins,
-          totalLosses,
-          perfectSituations,
-          lossSituations,
+        // FORMING BLOCK (Current incomplete <100 chunk — also tracks Shadow Recovery!)
+        const tail = pool.slice(numFullBlocks * blockSize);
+        let fLive = 0, fShd = 0, fWins = 0, fLosses = 0, fNet = 0;
+        tail.forEach(({ t, isShadow }) => {
+          const fp = buildSituationFingerprint(t);
+          const ms = ensureMaster(fp);
+          const r = addTradeToSit(ms, t, isShadow);
+          ms.recCount++;
+          if (r.isWin) ms.recWins++; else ms.recLosses++;
+          ms.recNetPnlPct = Number((ms.recNetPnlPct + r.netP).toFixed(2));
+          if (isShadow) { fShd++; shadowClosedTotal++; } else { fLive++; liveClosedTotal++; }
+          if (r.isWin) fWins++; else fLosses++;
+          fNet = Number((fNet + r.netP).toFixed(2));
+        });
+
+        const formingBlock = {
+          blockNum: numFullBlocks + 1,
+          count: tail.length,
+          liveCount: fLive,
+          shadowCount: fShd,
+          wins: fWins,
+          losses: fLosses,
+          winRatePct: tail.length > 0 ? Math.round((fWins / tail.length) * 100) : 0,
+          netPnlPct: fNet
+        };
+
+        // LAYER 4: Classify EVERY unique situation into the 5 Dynamic Pyramid Tiers
+        const tierCounts = { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 };
+        const newTierMap = {};
+        const promotions = [];
+        const demotions = [];
+
+        Object.values(allSits).forEach(s => {
+          s.winRatePct = s.count > 0 ? Math.round((s.wins / s.count) * 100) : 0;
+          s.avgPnlPct = s.count > 0 ? Number((s.netPnlPct / s.count).toFixed(2)) : 0;
+          s.livePenalty = (s.liveCount >= 3 && s.liveNetPnlPct < -0.40);
+
+          let tier = "TESTING";
+          s.recoveredFrom = null;
+
+          if (blocks.length >= 1) {
+            const latestPositiveOrAbsent = (s.latestBlockNum === 0) || (s.latestBlockNet >= 0);
+            const qualifiesApex = (
+              s.netPnlPct > 0 &&
+              s.winRatePct >= 55 &&
+              !s.livePenalty &&
+              latestPositiveOrAbsent &&
+              (
+                (blocks.length >= 5 && s.blocksProfitable >= 3 && (s.megaAppeared < 2 || (s.megaProfitable >= 1 && s.latestMegaNet >= 0))) ||
+                (blocks.length >= 3 && blocks.length < 5 && s.blocksProfitable >= 2 && (s.megaAppeared < 2 || (s.megaProfitable >= 1 && s.latestMegaNet >= 0))) ||
+                (blocks.length === 2 && (s.blocksProfitable >= 2 || (s.blocksProfitable === 1 && s.count >= 5 && s.winRatePct >= 65 && s.netPnlPct > 0.50))) ||
+                (blocks.length === 1 && s.wins >= 3 && s.winRatePct >= 65 && s.netPnlPct > 0.30)
+              )
+            );
+            const qualifiesProven = (
+              !qualifiesApex &&
+              s.netPnlPct > 0 &&
+              s.wins >= 2 &&
+              s.blocksProfitable >= 1 &&
+              !s.livePenalty &&
+              latestPositiveOrAbsent
+            );
+            const isDemoted = (
+              s.blocksProfitable >= 1 &&
+              ((s.latestBlockNum > 0 && s.latestBlockNet <= 0) || s.livePenalty)
+            );
+            const isLossPool = (
+              s.blocksProfitable === 0 &&
+              ((s.count >= 2 && s.netPnlPct <= 0 && s.losses >= s.wins) || s.blocksLosing >= 2)
+            );
+
+            if (qualifiesApex) {
+              tier = "APEX";
+            } else if (qualifiesProven) {
+              tier = "PROVEN";
+            } else if (isDemoted) {
+              if (s.recCount >= 2 && s.recWins > s.recLosses && s.recNetPnlPct > 0) {
+                tier = "TESTING";
+                s.recoveredFrom = "DEMOTED";
+              } else {
+                tier = "DEMOTED";
+              }
+            } else if (isLossPool) {
+              if (s.recCount >= 3 && s.recWins > s.recLosses && s.recNetPnlPct > 0.25) {
+                tier = "TESTING";
+                s.recoveredFrom = "LOSS_POOL";
+              } else {
+                tier = "LOSS_POOL";
+              }
+            } else {
+              tier = "TESTING";
+            }
+          }
+
+          const tierBase = tier === "APEX" ? 40 : (tier === "PROVEN" ? 25 : (tier === "TESTING" ? 10 : (tier === "DEMOTED" ? 0 : -20)));
+          s.tier = tier;
+          s.priorityScore = Math.round(
+            tierBase +
+            (s.winRatePct * 0.45) +
+            (s.blocksProfitable * 8) +
+            (s.megaProfitable * 12) +
+            (s.eraProfitable * 20) +
+            (s.top10Appearances * 5) +
+            Math.max(-25, Math.min(30, s.netPnlPct * 2.5)) -
+            (s.blocksLosing * 6) -
+            (s.livePenalty ? 20 : 0)
+          );
+          tierCounts[tier]++;
+          newTierMap[s.key] = tier;
+
+          if (blocks.length >= 1 && prevTiers[s.key] && prevTiers[s.key] !== tier) {
+            const oldR = PYR_TIER_RANK[prevTiers[s.key]] || 0;
+            const newR = PYR_TIER_RANK[tier] || 0;
+            if (newR > oldR) promotions.push(`${s.label} (${prevTiers[s.key]} → ${tier})`);
+            else demotions.push(`${s.label} (${prevTiers[s.key]} → ${tier})`);
+          }
+        });
+
+        // Log milestones permanently into unlimited improvementLog
+        if (blocks.length > prevBlockCount && blocks.length >= 1) {
+          const newest = blocks[blocks.length - 1];
+          recordAiImprovement(
+            `▲ Pyramid Block #${newest.blockNum} Locked (${newest.count} Trades)`,
+            `${newest.liveCount} Live + ${newest.shadowCount} Shadow • ${newest.profitSitCount} Profit / ${newest.lossSitCount} Loss Situations`,
+            `WR ${newest.winRatePct}% • Net ${newest.netPnlPct >= 0 ? "+" : ""}${newest.netPnlPct.toFixed(2)}% (Top10 saved)`
+          );
+        }
+        if (promotions.length > 0 && promotions.length <= 5) {
+          recordAiImprovement(
+            `⬆ Pyramid Promoted: ${promotions.slice(0, 2).join(" • ")}`,
+            `Multi-block/recovery performance positive raha`,
+            `Live priority upgrade`
+          );
+        }
+        if (demotions.length > 0 && demotions.length <= 5) {
+          recordAiImprovement(
+            `⏸ Pyramid Demoted: ${demotions.slice(0, 2).join(" • ")}`,
+            `Latest block ya live reality check mein loss mila`,
+            `Moved to Shadow recovery`
+          );
+        }
+
+        state.pyramid = {
+          version: 11,
+          totalClosed: pool.length,
+          liveClosed: liveClosedTotal,
+          shadowClosed: shadowClosedTotal,
+          blocks,
+          megaBlocks,
+          eras,
+          formingBlock,
+          situations: allSits,
+          tierCounts,
+          prevTierMap: newTierMap,
           updatedAt: Date.now()
         };
+
+        const sortedAll = Object.values(allSits).sort((a, b) => b.priorityScore - a.priorityScore);
+        state.aiPolicy.pattern100 = {
+          analyzedCount: pool.length,
+          targetCount: 100,
+          isActive: blocks.length >= 1,
+          totalWins: sortedAll.reduce((acc, x) => acc + x.wins, 0),
+          totalLosses: sortedAll.reduce((acc, x) => acc + x.losses, 0),
+          perfectSituations: sortedAll.filter(x => x.tier === "APEX" || x.tier === "PROVEN"),
+          lossSituations: sortedAll.filter(x => x.tier === "LOSS_POOL" || x.tier === "DEMOTED"),
+          updatedAt: Date.now()
+        };
+
+        state._evalSigCache = {};
+      }
+
+      function run100TradePatternAnalyzer() {
+        rebuildPyramidEngine();
       }
 
       function runSelfImprovingAnalyzer(silent = true) {
@@ -2129,27 +2521,30 @@
       const ALERT_SEEN_KEY = "inst_smc_alert_seen_v1";
       let lastVaultPersistTs = 0;
       function savePermanentVault(force = false) {
+        const now = Date.now();
         try {
-          const now = Date.now();
           const serialized = JSON.stringify(state.history);
-          localStorage.setItem(STORAGE_KEY, serialized);
-          try { sessionStorage.setItem(STORAGE_KEY, serialized); } catch (eSess) {}
-          localStorage.setItem(COOLDOWN_KEY, JSON.stringify(state.cooldowns));
-          try {
-            const seenPack = {
-              fb: Object.fromEntries(Object.entries(state.alertedFakeBreakouts || {}).slice(-80)),
-              cdl: Object.fromEntries(Object.entries(state.alertedCandles || {}).slice(-80))
-            };
-            localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(seenPack));
-          } catch (eSeen) {}
-          saveUiPrefs();
-          saveAiPolicy();
-          if (force || now - lastVaultPersistTs > 15000) {
-            lastVaultPersistTs = now;
-            saveMarketCache();
-            saveIndexedDB(serialized);
+          if (serialized.length < 2200000) {
+            try { localStorage.setItem(STORAGE_KEY, serialized); } catch (eLs) {}
+            try { sessionStorage.setItem(STORAGE_KEY, serialized); } catch (eSess) {}
           }
         } catch (e) {}
+        try { localStorage.setItem(COOLDOWN_KEY, JSON.stringify(state.cooldowns)); } catch (eCd) {}
+        try {
+          const seenPack = {
+            fb: Object.fromEntries(Object.entries(state.alertedFakeBreakouts || {}).slice(-120)),
+            cdl: Object.fromEntries(Object.entries(state.alertedCandles || {}).slice(-120)),
+            shd: Object.fromEntries(Object.entries(shadowCandlesSeen || {}).slice(-200))
+          };
+          localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(seenPack));
+        } catch (eSeen) {}
+        saveUiPrefs();
+        saveAiPolicy(force);
+        if (force || now - lastVaultPersistTs > 10000) {
+          lastVaultPersistTs = now;
+          saveMarketCache();
+          saveAllToIndexedDB();
+        }
       }
 
       function loadPermanentVault() {
@@ -2192,6 +2587,7 @@
             if (sp && typeof sp === "object") {
               if (sp.fb && typeof sp.fb === "object") state.alertedFakeBreakouts = sp.fb;
               if (sp.cdl && typeof sp.cdl === "object") state.alertedCandles = sp.cdl;
+              if (sp.shd && typeof sp.shd === "object") Object.assign(shadowCandlesSeen, sp.shd);
             }
           }
         } catch (eSeenLoad) {}
@@ -2199,58 +2595,141 @@
         loadIndexedDB();
       }
 
-      function saveIndexedDB(jsonStr) {
+      function openVaultDB(cb) {
         try {
-          const req = indexedDB.open("InstitutionalTradeVaultDB", 1);
+          const req = indexedDB.open("InstitutionalTradeVaultDB", 2);
           req.onupgradeneeded = (ev) => {
             const db = ev.target.result;
             if (!db.objectStoreNames.contains("trades")) db.createObjectStore("trades");
           };
-          req.onsuccess = (ev) => {
-            const db = ev.target.result;
-            const tx = db.transaction("trades", "readwrite");
-            tx.objectStore("trades").put(jsonStr, "all_trades");
-          };
+          req.onsuccess = (ev) => cb(ev.target.result);
         } catch (e) {}
       }
 
+      function saveAllToIndexedDB() {
+        openVaultDB((db) => {
+          try {
+            const tx = db.transaction("trades", "readwrite");
+            const store = tx.objectStore("trades");
+            store.put(JSON.stringify(state.history), "all_trades");
+            store.put(JSON.stringify(state.shadowHistory), "shadow_trades");
+            store.put(JSON.stringify(state.pyramid), "pyramid_data");
+            store.put(JSON.stringify(state.aiPolicy), "ai_policy");
+          } catch (e) {}
+        });
+      }
+
       function loadIndexedDB() {
-        try {
-          const req = indexedDB.open("InstitutionalTradeVaultDB", 1);
-          req.onupgradeneeded = (ev) => {
-            const db = ev.target.result;
-            if (!db.objectStoreNames.contains("trades")) db.createObjectStore("trades");
-          };
-          req.onsuccess = (ev) => {
-            const db = ev.target.result;
+        openVaultDB((db) => {
+          try {
             const tx = db.transaction("trades", "readonly");
-            const getReq = tx.objectStore("trades").get("all_trades");
-            getReq.onsuccess = () => {
-              if (getReq.result) {
+            const store = tx.objectStore("trades");
+            const rHist = store.get("all_trades");
+            const rShd = store.get("shadow_trades");
+            const rPol = store.get("ai_policy");
+            const rPyr = store.get("pyramid_data");
+            let done = 0;
+            let changed = false;
+
+            const finish = () => {
+              done++;
+              if (done < 4) return;
+              if (changed) {
+                state.history.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+                state.shadowHistory.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
                 try {
-                  const arr = JSON.parse(getReq.result);
+                  const hStr = JSON.stringify(state.history);
+                  if (hStr.length < 2200000) localStorage.setItem(STORAGE_KEY, hStr);
+                } catch (e) {}
+                state._evalSigCache = {};
+                runSelfImprovingAnalyzer(true);
+                renderAll();
+              }
+            };
+
+            rHist.onsuccess = () => {
+              if (rHist.result) {
+                try {
+                  const arr = JSON.parse(rHist.result);
                   if (Array.isArray(arr) && arr.length > 0) {
                     const existingIds = new Set(state.history.map(t => t.id));
-                    let merged = false;
                     arr.forEach(t => {
                       if (t && t.id && !existingIds.has(t.id)) {
                         state.history.push(t);
                         existingIds.add(t.id);
-                        merged = true;
+                        changed = true;
                       }
                     });
-                    if (merged) {
-                      state.history.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
-                      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history));
-                      runSelfImprovingAnalyzer(true);
-                      renderAll();
-                    }
                   }
-                } catch (err) {}
+                } catch (e) {}
               }
+              finish();
             };
-          };
-        } catch (e) {}
+            rHist.onerror = finish;
+
+            rShd.onsuccess = () => {
+              if (rShd.result) {
+                try {
+                  const arr = JSON.parse(rShd.result);
+                  if (Array.isArray(arr) && arr.length > 0) {
+                    const existingIds = new Set(state.shadowHistory.map(t => t.id));
+                    arr.forEach(t => {
+                      if (t && t.id && !existingIds.has(t.id)) {
+                        state.shadowHistory.push(t);
+                        existingIds.add(t.id);
+                        changed = true;
+                      }
+                      if (t && t.shadowKey) shadowCandlesSeen[t.shadowKey] = true;
+                    });
+                  }
+                } catch (e) {}
+              }
+              finish();
+            };
+            rShd.onerror = finish;
+
+            rPol.onsuccess = () => {
+              if (rPol.result) {
+                try {
+                  const p = JSON.parse(rPol.result);
+                  if (p && typeof p === "object") {
+                    const curLogs = Array.isArray(state.aiPolicy.improvementLog) ? state.aiPolicy.improvementLog : [];
+                    const idbLogs = Array.isArray(p.improvementLog) ? p.improvementLog : [];
+                    const seenLog = new Set(curLogs.map(x => `${x.time}|${x.change}`));
+                    idbLogs.forEach(x => {
+                      const k = `${x.time}|${x.change}`;
+                      if (!seenLog.has(k)) { curLogs.push(x); seenLog.add(k); changed = true; }
+                    });
+                    state.aiPolicy = {
+                      ...state.aiPolicy,
+                      ...p,
+                      improvementLog: curLogs,
+                      blockedSessions: [],
+                      blockedDirections: []
+                    };
+                    changed = true;
+                  }
+                } catch (e) {}
+              }
+              finish();
+            };
+            rPol.onerror = finish;
+
+            rPyr.onsuccess = () => {
+              if (rPyr.result) {
+                try {
+                  const pyr = JSON.parse(rPyr.result);
+                  if (pyr && typeof pyr === "object" && pyr.prevTierMap) {
+                    state.pyramid.prevTierMap = { ...pyr.prevTierMap, ...(state.pyramid.prevTierMap || {}) };
+                    changed = true;
+                  }
+                } catch (e) {}
+              }
+              finish();
+            };
+            rPyr.onerror = finish;
+          } catch (e) {}
+        });
       }
 
       // =========================================================================
@@ -3291,6 +3770,10 @@
           sniperScore: winProb,
           minSniperReq: 68,
           lossDnaBlockedReason: "",
+          pyramidTier: "STATIC",
+          pyramidTierRank: 0,
+          pyramidPriorityScore: 0,
+          pyramidBlockedReason: "",
           mtf1hAligned: c1,
           mtf15Aligned: c2,
           mtfAligned: c1 && c2,
@@ -4300,10 +4783,12 @@
         const entryType = isReversalConfirmed ? "REVERSAL" : (isRetestEntry ? "RETEST_HOLD" : "BREAKOUT");
         const regimeChopBlocked = !isReversalConfirmed && mb.regime && (mb.regime.includes("CHOP") || (!isAPlus && mb.regime.includes("TRAP")));
 
-        // === 100-TRADE PATTERN GATE (A+ MODE ONLY: ALLOW PERFECT PROFIT SITUATIONS, BLOCK LOSS SITUATIONS) ===
-        const p100 = aiPol.pattern100 || null;
-        let pattern100BlockedReason = "";
-        let pattern100PerfectMatch = null;
+        // === UNLIMITED PYRAMID GATE (OPTION A: Live + Shadow Blocks) ===
+        // A+ High-Win: ONLY APEX + PROVEN live (once Block #1 has Proven/Apex)
+        // Balanced SMC: APEX + PROVEN + TESTING live; DEMOTED & LOSS_POOL -> Shadow Recovery only
+        const pyr = state.pyramid || { blocks: [], situations: {}, tierCounts: { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 } };
+        const hasPyrBlocks = Array.isArray(pyr.blocks) && pyr.blocks.length >= 1;
+        const hasApexOrProven = ((pyr.tierCounts && (pyr.tierCounts.APEX + pyr.tierCounts.PROVEN)) || 0) > 0;
         const currSitFp = buildSituationFingerprint({
           direction,
           entryType,
@@ -4312,22 +4797,31 @@
           mtfAligned,
           cvdAligned
         });
+        const pyrRec = (pyr.situations && pyr.situations[currSitFp.key]) ? pyr.situations[currSitFp.key] : null;
+        const pyramidTier = pyrRec ? pyrRec.tier : "TESTING";
+        const pyramidTierRank = PYR_TIER_RANK[pyramidTier] !== undefined ? PYR_TIER_RANK[pyramidTier] : 2;
+        const pyramidPriorityScore = pyrRec ? Number(pyrRec.priorityScore || 10) : 10;
 
-        if (isAPlus && p100 && p100.isActive) {
-          const lossMatch = (p100.lossSituations || []).find(x => x.key === currSitFp.key);
-          const perfMatch = (p100.perfectSituations || []).find(x => x.key === currSitFp.key);
-          if (lossMatch) {
-            pattern100BlockedReason = `100-Trade Loss Situation Blocked (${lossMatch.wins}W/${lossMatch.losses}L, ${lossMatch.netPnlPct}%): ${lossMatch.label}`;
-          } else if ((p100.perfectSituations || []).length > 0 && !perfMatch) {
-            pattern100BlockedReason = `100-Trade A+ Filter: Current situation (${currSitFp.label}) top Perfect Profit Situations mein nahi hai`;
-          } else if (perfMatch) {
-            pattern100PerfectMatch = perfMatch;
+        let pyramidBlockedReason = "";
+        let pattern100PerfectMatch = null;
+        if (hasPyrBlocks) {
+          if (pyramidTier === "APEX") {
+            pattern100PerfectMatch = pyrRec;
             sniperScore = Math.min(100, sniperScore + 8);
+          } else if (pyramidTier === "PROVEN") {
+            pattern100PerfectMatch = pyrRec;
+            sniperScore = Math.min(100, sniperScore + 4);
+          } else if (pyramidTier === "LOSS_POOL") {
+            pyramidBlockedReason = `▲ Pyramid LOSS POOL (${pyrRec ? `${pyrRec.wins}W/${pyrRec.losses}L • ${pyrRec.netPnlPct}%` : "Loss"}): Live blocked, Shadow Recovery ON`;
+          } else if (pyramidTier === "DEMOTED") {
+            pyramidBlockedReason = `▲ Pyramid DEMOTED (${pyrRec ? `B#${pyrRec.latestBlockNum}: ${pyrRec.latestBlockNet}%` : "Weak"}): Live paused, Shadow Recovery ON`;
+          } else if (isAPlus && hasApexOrProven && pyramidTier === "TESTING") {
+            pyramidBlockedReason = `▲ Pyramid A+ Option A: TESTING situation (${currSitFp.label}) sirf SMC/Shadow mein — A+ ke liye APEX/PROVEN zaroori`;
           }
         }
 
         const minSniperReq = isAPlus ? Math.min(72, Number(aiPol.minSniperScoreAPlus || 66)) : Math.min(64, Number(aiPol.minSniperScoreSmc || 60));
-        const effectiveLossDnaBlock = isAPlus ? (pattern100BlockedReason || lossDnaBlockedReason) : "";
+        const effectiveLossDnaBlock = pyramidBlockedReason || (isAPlus ? lossDnaBlockedReason : "");
         const effMinWinProb = isAPlus ? Math.min(72, 66 + Math.min(6, Number(aiPol.bonusWinProb || 0))) : 60;
 
         const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
@@ -4338,8 +4832,7 @@
           ? (srRoomClear && !isOverextended && !exhaustionBlocked && costRewardOk && aPlusConfirmOk && (isReversalConfirmed || strictVwapCross) && (mtf1hAligned || mtf15Aligned || oiCvdAligned || isReversalConfirmed))
           : (costRewardOk && !exhaustionBlocked && !regimeChopBlocked && (isReversalConfirmed || (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc)));
 
-        const techSetupReady = (
-          !effectiveLossDnaBlock &&
+        const baseTechReady = (
           !exhaustionBlocked &&
           !regimeChopBlocked &&
           costRewardOk &&
@@ -4359,6 +4852,8 @@
           (isAPlus ? aPlusConfirmOk : (isReversalConfirmed || (currCleanBreakoutClose && closeMarginInfo.passedSmc)))
         );
 
+        const techSetupReady = baseTechReady && !effectiveLossDnaBlock;
+
         const isConfirmed = (
           highProfitQuality &&
           techSetupReady &&
@@ -4366,7 +4861,8 @@
           (isReversalConfirmed || strictVwapCross)
         );
 
-        const isShadowSetup = !isConfirmed && techSetupReady;
+        // Shadow tracks setups blocked by Pyramid/Loss-DNA OR near-confirmed technical setups
+        const isShadowSetup = !isConfirmed && baseTechReady && (Boolean(effectiveLossDnaBlock) || hasRealMovement);
 
         return {
           modeStrictness,
@@ -4375,6 +4871,11 @@
           sniperScore,
           minSniperReq,
           lossDnaBlockedReason: effectiveLossDnaBlock || lossDnaBlockedReason,
+          pyramidTier,
+          pyramidTierRank,
+          pyramidPriorityScore,
+          pyramidBlockedReason,
+          situationKey: currSitFp.key,
           pattern100PerfectMatch,
           mtf1hAligned,
           mtf15Aligned,
@@ -4556,7 +5057,7 @@
           [6, 5, 3].forEach(modeId => {
             const modeCands = confirmedCandidates.filter(c => Number(c.modeStrictness) === modeId);
             if (modeCands.length > 0) {
-              modeCands.sort((a, b) => (b.sniperScore - a.sniperScore) || (b.winProb - a.winProb));
+              modeCands.sort((a, b) => ((b.pyramidTierRank || 0) - (a.pyramidTierRank || 0)) || ((b.pyramidPriorityScore || 0) - (a.pyramidPriorityScore || 0)) || (b.sniperScore - a.sniperScore) || (b.winProb - a.winProb));
               for (let i = 0; i < modeCands.length; i++) {
                 if (tryTriggerEntrySignal(modeCands[i])) break;
               }
@@ -4619,19 +5120,20 @@
         }
       }
 
-      const shadowCandlesSeen = {};
       function tryRecordShadowTrade(an) {
         const sKey = `SHD_M${an.modeStrictness}_${an.pairId}_${an.timeframe}_${an.direction}_${an.candleTime}`;
         if (shadowCandlesSeen[sKey]) return;
+        if (state.shadowHistory.some(t => t.shadowKey === sKey)) { shadowCandlesSeen[sKey] = true; return; }
         const activeSame = state.shadowHistory.find(t => t.status === "ACTIVE" && t.pairId === an.pairId && t.modeStrictness === an.modeStrictness);
         if (activeSame) return;
 
         shadowCandlesSeen[sKey] = true;
         const shd = buildTradeObject(an, "SHADOW");
+        shd.shadowKey = sKey;
         shd.sessionName = an.sessionName || "Off-Session";
+        // Unlimited shadow vault — NO .pop() cap! Stored permanently in IndexedDB.
         state.shadowHistory.unshift(shd);
-        if (state.shadowHistory.length > 120) state.shadowHistory.pop();
-        saveAiPolicy();
+        savePermanentVault(false);
       }
 
       const alertedBigMoves = {};
@@ -4671,6 +5173,8 @@
           isLnyOverlap: Boolean(an.isLnyOverlap),
           marketRegime: an.marketRegime || "BALANCED",
           entryType: an.entryType || "BREAKOUT",
+          pyramidTier: an.pyramidTier || "TESTING",
+          pyramidPriorityScore: Number(an.pyramidPriorityScore || 0),
           entryBarTime: Number(an.liveBarTime || Date.now()),
           liveHighSinceEntry: Number(an.entry || 0),
           liveLowSinceEntry: Number(an.entry || 0),
@@ -4855,7 +5359,7 @@
 
         if (shadowUpdated) {
           runSelfImprovingAnalyzer(true);
-          saveAiPolicy();
+          saveAiPolicy(true);
         }
         if (updated) savePermanentVault();
       }
@@ -4949,17 +5453,56 @@
           }
         });
 
-        if (caughtCount > 0) {
-          savePermanentVault();
-          runSelfImprovingAnalyzer(false);
+        // Also auto-catchup active SHADOW trades so Pyramid stays accurate after phone lock/reopen
+        let shdCaught = 0;
+        const curTfMsShd = tfSeconds(state.timeframe) * 1000;
+        (state.shadowHistory || []).forEach(tr => {
+          if (tr.status !== "ACTIVE") return;
+          const md = state.market[tr.pairId];
+          if (!md || !md.isLive || md.timeframeSynced === false || !Array.isArray(md.candles)) return;
+          const openedAt = Number(tr.timestamp || 0);
+          const relevant = md.candles.filter(c => Number(c.time || 0) >= openedAt);
+          if (!relevant.length) return;
+          const isLong = tr.direction === "LONG";
+          for (let i = 0; i < relevant.length; i++) {
+            const c = relevant[i];
+            if (!c || !c.close || !c.high || !c.low) continue;
+            const hitTp2 = isLong ? c.high >= tr.target2 : c.low <= tr.target2;
+            const hitTp1 = isLong ? c.high >= tr.target1 : c.low <= tr.target1;
+            const hitSl = isLong ? c.low <= tr.stopLoss : c.high >= tr.stopLoss;
+            const cCloseTs = Math.min(Date.now(), Number(c.time || 0) + curTfMsShd);
+            if (hitSl && !tr.tp1Reached) {
+              tr.slReached = true; tr.status = "SL_HIT"; tr.hitPrice = Number(tr.stopLoss); tr.hitTime = cCloseTs;
+              tr.pnlPct = -Math.abs(Number(tr.slPct || 0.55)); shdCaught++; break;
+            }
+            if (hitTp2) {
+              tr.tp1Reached = true; tr.tp2Reached = true; tr.status = "TP2_HIT"; tr.hitPrice = Number(tr.target2); tr.hitTime = cCloseTs;
+              tr.pnlPct = Number(tr.tp2Pct || 1.5); shdCaught++; break;
+            }
+            if (hitTp1 && !tr.tp1Reached) {
+              tr.tp1Reached = true; tr.status = "TP1_HIT"; tr.hitPrice = Number(tr.target1); tr.hitTime = cCloseTs;
+              tr.pnlPct = Number(tr.tp1Pct || 0.8); shdCaught++; break;
+            }
+            if (hitSl) {
+              tr.slReached = true; tr.status = "SL_HIT"; tr.hitPrice = Number(tr.stopLoss); tr.hitTime = cCloseTs;
+              tr.pnlPct = -Math.abs(Number(tr.slPct || 0.55)); shdCaught++; break;
+            }
+          }
+        });
+
+        if (caughtCount > 0 || shdCaught > 0) {
+          runSelfImprovingAnalyzer(caughtCount === 0);
+          savePermanentVault(true);
           renderAll();
-          const hadWin = caughtSummaries.some(x => x.includes("TP1") || x.includes("TP2"));
-          playChime(hadWin ? "win" : "loss");
-          showToast(`🔄 Auto-Catchup (${reasonLabel}): ${caughtSummaries.join(" • ")}`);
-          sendSystemNotification(
-            `🔄 Auto-Catchup (${caughtCount} Trade Closed)`,
-            caughtSummaries.join(" | ")
-          );
+          if (caughtCount > 0) {
+            const hadWin = caughtSummaries.some(x => x.includes("TP1") || x.includes("TP2"));
+            playChime(hadWin ? "win" : "loss");
+            showToast(`🔄 Auto-Catchup (${reasonLabel}): ${caughtSummaries.join(" • ")}`);
+            sendSystemNotification(
+              `🔄 Auto-Catchup (${caughtCount} Trade Closed)`,
+              caughtSummaries.join(" | ")
+            );
+          }
         }
       }
 
@@ -5458,10 +6001,10 @@
             aiCntEl.textContent = `📊 Background Analyzed: ${totalAnalyzedTrades} Trades (${liveTradesCnt} Live • ${shadowTradesCnt} Shadow) • ${scanCnt} Scans`;
           }
           const latestImp = Array.isArray(pol.improvementLog) && pol.improvementLog.length ? pol.improvementLog[0] : null;
-          const p100Info = pol.pattern100 || { analyzedCount: 0, isActive: false, perfectSituations: [], lossSituations: [] };
-          const p100Tag = p100Info.isActive
-            ? ` • 🏆 100-Trade A+ Gate ON (${p100Info.perfectSituations.length} Perfect / ${p100Info.lossSituations.length} Blocked)`
-            : ` • 100-Trade Gate: ${p100Info.analyzedCount}/100`;
+          const pyrInfo = state.pyramid || { blocks: [], megaBlocks: [], formingBlock: { count: 0 }, tierCounts: { APEX: 0, PROVEN: 0 } };
+          const p100Tag = (pyrInfo.blocks && pyrInfo.blocks.length >= 1)
+            ? ` • ▲ Pyramid B${pyrInfo.blocks.length}${pyrInfo.megaBlocks.length ? `/M${pyrInfo.megaBlocks.length}` : ""} (Apex ${pyrInfo.tierCounts.APEX} • Proven ${pyrInfo.tierCounts.PROVEN} • Next ${pyrInfo.formingBlock.count}/100)`
+            : ` • ▲ Pyramid B1: ${(pyrInfo.formingBlock && pyrInfo.formingBlock.count) || 0}/100`;
           aiChgEl.textContent = (latestImp
             ? `Latest Upgrade: ${latestImp.change} (${latestImp.pnlImpact})`
             : `AI Status: ${pol.lastStrategy || "Baseline"} • Net P&L: ${Number(pol.netPnlPct || 0) >= 0 ? "+" : ""}${Number(pol.netPnlPct || 0).toFixed(2)}%`) + p100Tag;
@@ -5583,7 +6126,9 @@
         const mBadgeStyle = mStrictNum <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;";
         const mShortTxt = tr.modeShort || (mStrictNum >= 6 ? "A+ 6/7" : (mStrictNum === 5 ? "SMC 5/7" : "FIXED 24×7"));
         const retestTag = tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "");
-        const srcTag = `<span class="badge ${mBadgeCls} mono" style="${mBadgeStyle}">${mShortTxt}</span>` + retestTag + ((tr.source || "SYSTEM") === "SYSTEM"
+        const pyrM = (tr.pyramidTier && PYR_TIER_META[tr.pyramidTier]) ? PYR_TIER_META[tr.pyramidTier] : null;
+        const pyrBadge = (mStrictNum > 3 && pyrM && state.pyramid && state.pyramid.blocks.length >= 1) ? `<span class="badge ${pyrM.cls} mono" style="padding:2px 5px; font-size:9px;">${pyrM.label}</span>` : "";
+        const srcTag = `<span class="badge ${mBadgeCls} mono" style="${mBadgeStyle}">${mShortTxt}</span>` + pyrBadge + retestTag + ((tr.source || "SYSTEM") === "SYSTEM"
           ? ``
           : `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">MANUAL</span>`);
         const statusBadge = tr.status === "TP1_HIT"
@@ -5661,7 +6206,7 @@
                 <span class="mono" style="font-size:10px; color:var(--muted);">(${tr.timeframe})</span>
               </div>
               <div style="display:flex; align-items:center; gap:5px;">
-                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "")}
+                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>${(Number(tr.modeStrictness || 6) > 3 && tr.pyramidTier && PYR_TIER_META[tr.pyramidTier] && state.pyramid && state.pyramid.blocks.length >= 1) ? `<span class="badge ${PYR_TIER_META[tr.pyramidTier].cls} mono" style="padding:2px 5px; font-size:9px;">${PYR_TIER_META[tr.pyramidTier].label}</span>` : ""}${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "")}
                 ${statusBadge}
                 <button class="btn" style="padding:2px 6px; font-size:10px; color:#fda4af;" onclick="deleteSingleTrade('${tr.id}')">×</button>
               </div>
@@ -5793,16 +6338,16 @@
         if (aiBadge && aiMetrics && aiFlags) {
           const p = state.aiPolicy || {};
           const mb = state.marketBehaviour || {};
-          const effVol = ((state.strictness >= 6 ? 1.30 : 1.00) + Number(p.bonusVolRatio || 0) + Number(mb.dynamicVolBonus || 0)).toFixed(2);
-          const effSr = ((state.strictness >= 6 ? 0.65 : 0.35) + Number(p.bonusSrAtr || 0) + Number(mb.dynamicSrBonus || 0)).toFixed(2);
-          const effProb = Math.min(88, (state.strictness >= 6 ? 76 : 62) + Number(p.bonusWinProb || 0));
+          const effVol = state.strictness >= 6 ? "1.50x (Rev 1.30x)" : (state.strictness === 5 ? "1.15x" : "1.20x");
+          const effSr = (state.strictness >= 6 ? (0.42 + Math.min(0.15, Number(p.bonusSrAtr || 0)) + Math.min(0.08, Number(mb.dynamicSrBonus || 0))) : 0.32).toFixed(2);
+          const effSniper = state.strictness >= 6 ? Math.min(72, Number(p.minSniperScoreAPlus || 66)) : (state.strictness === 5 ? Math.min(64, Number(p.minSniperScoreSmc || 60)) : 68);
 
-          aiBadge.textContent = p.adaptCount > 0 ? `TUNED v${p.adaptCount}` : (mb.regime || "ACTIVE");
+          aiBadge.textContent = p.adaptCount > 0 ? `EVOLVED v${p.adaptCount}` : (mb.regime || "LEARNING");
           const shdActive = (state.shadowHistory || []).filter(t => t.status === "ACTIVE").length;
           const shdClosed = (state.shadowHistory || []).filter(t => t.status !== "ACTIVE").length;
           const totalAnalyzedAll = state.history.length + (state.shadowHistory || []).length;
           const netP = Number(p.netPnlPct || 0);
-          aiMetrics.textContent = `Analyzed: ${totalAnalyzedAll} Trades (${state.history.length} Live + ${shdClosed}C/${shdActive}L Shadow) • Vol: ${effVol}x • S/R: ${effSr}x ATR • Win Floor: ${effProb}% • Net P&L: ${netP >= 0 ? "+" : ""}${netP.toFixed(2)}% (PF ${Number(p.profitFactor || 0).toFixed(2)})`;
+          aiMetrics.textContent = `Vault: ${totalAnalyzedAll} Trades (${state.history.length} Live + ${shdClosed}C/${shdActive}L Shadow) • Active Gate Vol: ${effVol} • S/R: ${effSr}x ATR • Sniper: ${effSniper}+ • Net P&L: ${netP >= 0 ? "+" : ""}${netP.toFixed(2)}% (PF ${Number(p.profitFactor || 0).toFixed(2)})`;
 
           if (aiMktNote) {
             aiMktNote.textContent = `[${mb.regime || "SCANNING"}] ${mb.note || "Market behaviour analyze ho raha hai."}`;
@@ -5814,10 +6359,16 @@
 
           if (aiLogList) {
             const logs = Array.isArray(p.improvementLog) ? p.improvementLog : [];
+            const tBtn = document.getElementById("toggleAllLogsBtn");
+            if (tBtn) {
+              tBtn.classList.toggle("hidden", logs.length <= 15);
+              tBtn.textContent = state.showAllLogs ? "Show Latest 15" : `Show All (${logs.length})`;
+            }
             if (logs.length === 0) {
-              aiLogList.innerHTML = `Abhi baseline filters active hain. P&amp;L ke hisab se koi improvement hote hi Before → After yahan record hoga.`;
+              aiLogList.innerHTML = `Abhi continuous learning active hai. Naye blocks ya tuning upgrades hote hi sabhi entries yahan permanently save hongi.`;
             } else {
-              aiLogList.innerHTML = logs.slice(0, 6).map(item => `
+              const showLogs = state.showAllLogs ? logs : logs.slice(0, 15);
+              aiLogList.innerHTML = showLogs.map(item => `
                 <div style="padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
                   <div style="color:#d8b4fe; font-weight:800;">• ${item.change} <span style="color:#94a3b8; font-weight:400;">(${item.time})</span></div>
                   <div style="color:#cbd5e1;">Karan: ${item.reason}</div>
@@ -5836,19 +6387,62 @@
             aiDnaEl.innerHTML = `<span style="color:#fda4af;"><strong>Blocked Loss-DNA:</strong> ${blTxt}</span><br><span style="color:#6ee7b7;"><strong>Priority Profit-DNA:</strong> ${wlTxt}</span><br><span style="color:#94a3b8;">Sniper Gate: A+ ${p.minSniperScoreAPlus || 66}+ (Hard-Block ON) / SMC ${p.minSniperScoreSmc || 60}+ (Self-Learn ON, Block OFF) • Fee/Slippage: -${ROUND_TRIP_COST_PCT}% per trade</span>`;
           }
 
+          const pyr = state.pyramid || { totalClosed: 0, liveClosed: 0, shadowClosed: 0, blocks: [], megaBlocks: [], eras: [], formingBlock: { count: 0 }, situations: {}, tierCounts: { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 } };
+          const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+          setTxt("pyrBlocksCnt", pyr.blocks.length);
+          setTxt("pyrMegaCnt", pyr.megaBlocks.length);
+          setTxt("pyrEraCnt", pyr.eras.length);
+          setTxt("pyrFormCnt", `${(pyr.formingBlock && pyr.formingBlock.count) || 0}/100`);
+
           const ai100El = document.getElementById("ai100PatternSummary");
           if (ai100El) {
-            const p100 = p.pattern100 || { analyzedCount: 0, targetCount: 100, isActive: false, perfectSituations: [], lossSituations: [] };
-            if (!p100.isActive) {
-              ai100El.innerHTML = `<span style="color:#fcd34d;"><strong>⏳ ${p100.analyzedCount}/100 Closed Trades Analyzed</strong></span><br><span style="color:#94a3b8;">100 trades complete hote hi website top winning situations ko <strong>A+ Perfect</strong> mark karegi aur loss situations ko <strong>A+ mein block</strong> kar degi.</span>`;
+            const tc = pyr.tierCounts || { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 };
+            if (pyr.blocks.length === 0) {
+              ai100El.innerHTML = `<span style="color:#fcd34d;"><strong>⏳ Block #1 Forming: ${pyr.totalClosed}/100 Closed</strong> (${pyr.liveClosed} Live • ${pyr.shadowClosed} Shadow)</span><br><span style="color:#94a3b8;">100 combined closed trades hote hi <strong>Option A Pyramid</strong> activate hoga — A+: sirf Apex+Proven • SMC: +Testing • Demoted/Loss: Shadow Recovery ON.</span>`;
             } else {
-              const perfHtml = (p100.perfectSituations || []).length
-                ? p100.perfectSituations.slice(0, 4).map(x => `• ${x.label} <strong style="color:#34d399;">(${x.wins}W/${x.losses}L • ${x.winRatePct}% • +${x.netPnlPct}%)</strong>`).join("<br>")
-                : "No repeatable winning situation yet";
-              const lossHtml = (p100.lossSituations || []).length
-                ? p100.lossSituations.slice(0, 4).map(x => `• ${x.label} <strong style="color:#fb7185;">(${x.wins}W/${x.losses}L • ${x.netPnlPct}%)</strong>`).join("<br>")
-                : "None";
-              ai100El.innerHTML = `<span style="color:#34d399;"><strong>✅ 100/100 Trades Analyzed — A+ Perfect-Only Gate ACTIVE</strong> (${p100.totalWins}W / ${p100.totalLosses}L)</span><br><div style="margin-top:4px; color:#6ee7b7;"><strong>🏆 Perfect Profit Situations (A+ Allowed):</strong><br>${perfHtml}</div><div style="margin-top:4px; color:#fda4af;"><strong>🚫 Loss Situations (A+ Blocked):</strong><br>${lossHtml}</div>`;
+              ai100El.innerHTML = `<span style="color:#34d399;"><strong>✅ Pyramid LIVE (${pyr.totalClosed} Closed: ${pyr.liveClosed} Live + ${pyr.shadowClosed} Shadow)</strong></span><br><span style="color:#fcd34d;">Apex: ${tc.APEX}</span> • <span style="color:#6ee7b7;">Proven: ${tc.PROVEN}</span> • <span style="color:#7dd3fc;">Test: ${tc.TESTING}</span> • <span style="color:#cbd5e1;">Demoted: ${tc.DEMOTED}</span> • <span style="color:#fda4af;">Loss: ${tc.LOSS_POOL}</span>`;
+            }
+          }
+
+          document.querySelectorAll("#pyrFilterBar .hf-p").forEach(btn => {
+            btn.classList.toggle("active", btn.dataset.pf === state.pyramidFilter);
+          });
+
+          const sitListEl = document.getElementById("pyramidSituationsList");
+          if (sitListEl) {
+            const allArr = Object.values(pyr.situations || {}).sort((a, b) => (PYR_TIER_RANK[b.tier] - PYR_TIER_RANK[a.tier]) || (b.priorityScore - a.priorityScore) || (b.netPnlPct - a.netPnlPct));
+            const filtered = state.pyramidFilter === "ALL" ? allArr : allArr.filter(x => x.tier === state.pyramidFilter);
+            if (filtered.length === 0) {
+              sitListEl.innerHTML = `<div style="color:#64748b; padding:6px 0; text-align:center;">Is tier mein abhi koi situation nahi hai.</div>`;
+            } else {
+              sitListEl.innerHTML = filtered.map(x => {
+                const tm = PYR_TIER_META[x.tier] || PYR_TIER_META.TESTING;
+                const netCol = x.netPnlPct >= 0 ? "#34d399" : "#fb7185";
+                const recTag = x.recoveredFrom ? ` <span style="color:#fcd34d;">[REC←${x.recoveredFrom}]</span>` : (x.tier === "DEMOTED" || x.tier === "LOSS_POOL") && x.recCount > 0 ? ` <span style="color:#7dd3fc;">[Shd Rec ${x.recWins}W/${x.recLosses}L]</span>` : "";
+                const blkTxt = x.blocksAppeared > 0 ? `Blocks ${x.blocksProfitable}P/${x.blocksAppeared}T${x.top10Appearances ? ` • Top10×${x.top10Appearances}` : ""}` : "Forming";
+                const megaTxt = x.megaAppeared > 0 ? ` • 1K ${x.megaProfitable}/${x.megaAppeared}` : "";
+                return `<div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:7px; padding:5px 7px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:2px;">
+                    <span class="badge ${tm.cls} mono" style="padding:1px 5px; font-size:8.5px;">${tm.label}</span>
+                    <span style="color:${netCol}; font-weight:800;">Prio ${x.priorityScore} • ${x.winRatePct}% WR • ${x.netPnlPct >= 0 ? "+" : ""}${x.netPnlPct.toFixed(2)}%</span>
+                  </div>
+                  <div style="color:#f1f5f9; font-size:9.5px; font-weight:700;">${x.label}${recTag}</div>
+                  <div style="color:#94a3b8; font-size:8.5px; margin-top:1px;">Live: ${x.liveWins}W/${x.liveLosses}L (${x.liveNetPnlPct >= 0 ? "+" : ""}${x.liveNetPnlPct.toFixed(2)}%) • Shadow: ${x.shadowWins}W/${x.shadowLosses}L (${x.shadowNetPnlPct >= 0 ? "+" : ""}${x.shadowNetPnlPct.toFixed(2)}%) • ${blkTxt}${megaTxt}</div>
+                </div>`;
+              }).join("");
+            }
+          }
+
+          const blkListEl = document.getElementById("pyramidBlocksList");
+          if (blkListEl) {
+            if (!pyr.blocks || pyr.blocks.length === 0) {
+              blkListEl.innerHTML = `<span style="color:#64748b;">No completed 100-trade blocks yet (auto-saves every 100 closed Live+Shadow trades).</span>`;
+            } else {
+              blkListEl.innerHTML = `<div style="font-size:8.5px; color:#fcd34d; font-weight:800; margin-bottom:3px;">100-TRADE BLOCK HISTORY (ALL SAVED • NEWEST FIRST):</div>` +
+                [...pyr.blocks].reverse().map(bk => {
+                  const col = bk.netPnlPct >= 0 ? "#34d399" : "#fb7185";
+                  return `<div style="padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05);"><strong>Block #${bk.blockNum}</strong> (${bk.liveCount}L+${bk.shadowCount}S) • ${bk.wins}W/${bk.losses}L (${bk.winRatePct}%) • <span style="color:${col};">${bk.netPnlPct >= 0 ? "+" : ""}${bk.netPnlPct.toFixed(2)}%</span> • ${bk.profitSitCount} Profit / ${bk.lossSitCount} Loss Sits</div>`;
+                }).join("");
             }
           }
         }
@@ -5861,60 +6455,42 @@
           return;
         }
 
-        listEl.innerHTML = state.history.map(tr => {
+        const hBtn = document.getElementById("toggleAllHistBtn");
+        if (hBtn) {
+          hBtn.classList.toggle("hidden", state.history.length <= 50);
+          hBtn.textContent = state.showAllHistory ? "Show Latest 50" : `Show All (${state.history.length})`;
+        }
+        const visHist = state.showAllHistory ? state.history : state.history.slice(0, 50);
+        listEl.innerHTML = visHist.map(tr => {
           if (tr.status === "ACTIVE") return buildActiveTradeCardHtml(tr);
           return buildClosedTradeCardHtml(tr);
         }).join("");
       }
 
-      window.resetLearnedPolicy = function () {
-        state.aiPolicy = {
-          bonusWinProb: 0,
-          bonusVolRatio: 0,
-          bonusSrAtr: 0,
-          emaStretchCap: 2.20,
-          revengeCooldownMins: 20,
-          blockedSessions: [],
-          blockedDirections: [],
-          lossDnaBlacklist: [],
-          profitDnaWhitelist: [],
-          pattern100: {
-            analyzedCount: 0,
-            targetCount: 100,
-            isActive: false,
-            totalWins: 0,
-            totalLosses: 0,
-            perfectSituations: [],
-            lossSituations: []
-          },
-          minSniperScoreAPlus: 66,
-          minSniperScoreSmc: 60,
-          targetWinRatePct: 80,
-          currentWinRatePct: 0,
-          lastStrategy: "Default Baseline",
-          lastReason: "AI filters default baseline par reset kar diye gaye.",
-          flags: [],
-          improvementLog: [],
-          importantNow: "Default baseline active — Clean breakout close aur S/R room check karein.",
-          expectancyPct: 0,
-          netPnlPct: 0,
-          profitFactor: 0,
-          maxDrawdownPct: 0,
-          adaptCount: 0
-        };
-        saveAiPolicy();
-        onMarketTick();
-        showToast("✓ AI Self-Learning Filters Reset");
+      window.setPyramidFilter = function (pf) {
+        state.pyramidFilter = pf || "ALL";
+        renderVaultView();
+      };
+
+      window.toggleShowAllLogs = function () {
+        state.showAllLogs = !state.showAllLogs;
+        renderVaultView();
+      };
+
+      window.toggleShowAllHistory = function () {
+        state.showAllHistory = !state.showAllHistory;
+        renderVaultView();
       };
 
       window.analyzeExisting100TradesNow = function () {
         runSelfImprovingAnalyzer(false);
+        savePermanentVault(true);
         onMarketTick(true);
-        const p100 = (state.aiPolicy && state.aiPolicy.pattern100) || { analyzedCount: 0, isActive: false, perfectSituations: [], lossSituations: [] };
-        if (p100.isActive) {
-          showToast(`✅ 100 Trades Analyzed: ${p100.perfectSituations.length} Perfect • ${p100.lossSituations.length} Loss Blocked`);
+        const pyr = state.pyramid || { totalClosed: 0, blocks: [], tierCounts: { APEX: 0, PROVEN: 0, LOSS_POOL: 0 } };
+        if (pyr.blocks && pyr.blocks.length >= 1) {
+          showToast(`▲ Pyramid Rebuilt: ${pyr.blocks.length} Block(s) • Apex ${pyr.tierCounts.APEX} • Proven ${pyr.tierCounts.PROVEN}`);
         } else {
-          showToast(`⏳ Abhi ${p100.analyzedCount}/100 closed trades hain`);
+          showToast(`⏳ Pyramid Forming: ${pyr.totalClosed}/100 Closed (Live + Shadow)`);
         }
       };
 
@@ -5943,7 +6519,8 @@
             smStrip.style.background = "rgba(245,158,11,0.20)";
             smStrip.style.borderColor = "rgba(245,158,11,0.65)";
             smStrip.style.color = "#fcd34d";
-            smModeName.textContent = tr.entryType === "REVERSAL" ? "🔄 A+ REVERSAL ENTRY" : (tr.entryType === "RETEST_HOLD" ? "🎯 A+ RETEST ENTRY" : "🏆 MODE 1: A+ HIGH-WIN");
+            const pyrTagSm = (tr.pyramidTier && PYR_TIER_META[tr.pyramidTier] && state.pyramid && state.pyramid.blocks.length >= 1) ? ` [${PYR_TIER_META[tr.pyramidTier].label}]` : "";
+            smModeName.textContent = (tr.entryType === "REVERSAL" ? "🔄 A+ REVERSAL ENTRY" : (tr.entryType === "RETEST_HOLD" ? "🎯 A+ RETEST ENTRY" : "🏆 MODE 1: A+ HIGH-WIN")) + pyrTagSm;
             smConfTag.textContent = tr.entryType === "REVERSAL" ? "4-STEP REV • SWEEP+SHIFT" : (tr.entryType === "RETEST_HOLD" ? "RETEST HOLD • 1.5x BRK" : "1.5x VOL • ATR MARGIN");
             if (smModeSub) smModeSub.textContent = tr.entryType === "RETEST_HOLD"
               ? `Broken Level Retest Hold • Retest-Safe SL (${tr.slAtrBuffer || 0.55}× ATR)`
@@ -5952,7 +6529,8 @@
             smStrip.style.background = "rgba(56,189,248,0.20)";
             smStrip.style.borderColor = "rgba(56,189,248,0.65)";
             smStrip.style.color = "#7dd3fc";
-            smModeName.textContent = tr.entryType === "REVERSAL" ? "🔄 SMC REVERSAL ENTRY" : "⚡ MODE 2: BALANCED SMC";
+            const pyrTagSmc = (tr.pyramidTier && PYR_TIER_META[tr.pyramidTier] && state.pyramid && state.pyramid.blocks.length >= 1) ? ` [${PYR_TIER_META[tr.pyramidTier].label}]` : "";
+            smModeName.textContent = (tr.entryType === "REVERSAL" ? "🔄 SMC REVERSAL ENTRY" : "⚡ MODE 2: BALANCED SMC") + pyrTagSmc;
             smConfTag.textContent = tr.entryType === "REVERSAL" ? "4-STEP REV • SWEEP+SHIFT" : "S/R TOUCH • 0.20× ATR";
             if (smModeSub) smModeSub.textContent = `S/R Strength + 0.20× ATR Close Margin + Retest-Safe SL (${tr.slAtrBuffer || 0.45}× ATR)`;
           } else {
@@ -6694,15 +7272,35 @@
         btn.style.background = "rgba(244,63,94,0.16)";
         btn.style.color = "#fda4af";
         state.history = [];
+        state.shadowHistory = [];
         state.cooldowns = {};
         state.alertedCandles = {};
+        Object.keys(shadowCandlesSeen).forEach(k => delete shadowCandlesSeen[k]);
+        state.pyramid = {
+          version: 11, totalClosed: 0, liveClosed: 0, shadowClosed: 0,
+          blocks: [], megaBlocks: [], eras: [],
+          formingBlock: { blockNum: 1, count: 0, liveCount: 0, shadowCount: 0, wins: 0, losses: 0, netPnlPct: 0 },
+          situations: {}, tierCounts: { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 },
+          prevTierMap: {}, updatedAt: Date.now()
+        };
+        state.aiPolicy.improvementLog = [];
+        state.aiPolicy.adaptCount = 0;
+        runSelfImprovingAnalyzer(true);
         savePermanentVault(true);
         renderAll();
-        showToast("Saari history aur cooldowns clear kar diye gaye");
+        showToast("Manual Reset All complete (History + Shadow + Pyramid cleared)");
       };
 
       window.openBackupModal = function () {
-        document.getElementById("backupTextarea").value = JSON.stringify(state.history);
+        const bundle = {
+          format: "INST_PYRAMID_VAULT_V11",
+          exportedAt: Date.now(),
+          history: state.history,
+          shadowHistory: state.shadowHistory,
+          aiPolicy: state.aiPolicy,
+          pyramidPrevTiers: (state.pyramid && state.pyramid.prevTierMap) || {}
+        };
+        document.getElementById("backupTextarea").value = JSON.stringify(bundle);
         document.getElementById("backupModal").classList.remove("hidden");
       };
 
@@ -6727,10 +7325,24 @@
           if (Array.isArray(parsed)) {
             state.history = parsed;
             runSelfImprovingAnalyzer(false);
-            savePermanentVault();
+            savePermanentVault(true);
             renderAll();
             closeBackupModal();
-            showToast(`✓ ${parsed.length} Trades Restore Ho Gaye`);
+            showToast(`✓ ${parsed.length} Live Trades Restore Ho Gaye (Pyramid Rebuilt)`);
+          } else if (parsed && typeof parsed === "object" && Array.isArray(parsed.history)) {
+            state.history = parsed.history;
+            if (Array.isArray(parsed.shadowHistory)) state.shadowHistory = parsed.shadowHistory;
+            if (parsed.aiPolicy && typeof parsed.aiPolicy === "object") {
+              state.aiPolicy = { ...state.aiPolicy, ...parsed.aiPolicy };
+            }
+            if (parsed.pyramidPrevTiers && typeof parsed.pyramidPrevTiers === "object") {
+              state.pyramid.prevTierMap = parsed.pyramidPrevTiers;
+            }
+            runSelfImprovingAnalyzer(false);
+            savePermanentVault(true);
+            renderAll();
+            closeBackupModal();
+            showToast(`✓ Restored: ${state.history.length} Live + ${state.shadowHistory.length} Shadow`);
           } else {
             showToast("Invalid backup format");
           }
@@ -6828,9 +7440,9 @@
           loadAiPolicy();
           loadPermanentVault();
           runSelfImprovingAnalyzer(true);
-          if (state.aiPolicy && state.aiPolicy.pattern100 && state.aiPolicy.pattern100.isActive) {
-            const p100 = state.aiPolicy.pattern100;
-            setTimeout(() => showToast(`✅ Existing 100 Trades Analyzed (${p100.perfectSituations.length} Perfect • ${p100.lossSituations.length} Loss Blocked)`), 900);
+          if (state.pyramid && state.pyramid.blocks && state.pyramid.blocks.length >= 1) {
+            const pyr = state.pyramid;
+            setTimeout(() => showToast(`▲ Pyramid Ready: ${pyr.blocks.length} Block(s) • Apex ${pyr.tierCounts.APEX} • Proven ${pyr.tierCounts.PROVEN}`), 900);
           }
           initInstantSeed();
           applyRestoredUiControls();
