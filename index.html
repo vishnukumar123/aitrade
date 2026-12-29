@@ -2811,18 +2811,110 @@
       }
 
       
-      // === RESEARCH UPGRADE: CORRELATED BASKET EXPOSURE TRACKER ===
+      // === RESEARCH UPGRADE: CORRELATED BASKET EXPOSURE TRACKER (DISTINCT COINS) ===
       function getBasketExposure() {
         const active = state.history.filter(t => t.status === "ACTIVE" && CRYPTO_BASKET.includes(t.pairId));
-        const res = { totalLong: 0, totalShort: 0, byMode: { 6: { LONG: 0, SHORT: 0 }, 5: { LONG: 0, SHORT: 0 }, 3: { LONG: 0, SHORT: 0 } } };
+        const longSet = new Set();
+        const shortSet = new Set();
+        const res = {
+          totalLong: 0,
+          totalShort: 0,
+          distinctLong: 0,
+          distinctShort: 0,
+          longCoins: [],
+          shortCoins: [],
+          byMode: { 6: { LONG: 0, SHORT: 0 }, 5: { LONG: 0, SHORT: 0 }, 3: { LONG: 0, SHORT: 0 } }
+        };
         active.forEach(t => {
           const m = Number(t.modeStrictness || 6);
           const d = (t.direction || "LONG").toUpperCase();
-          if (d === "LONG") res.totalLong++;
-          else res.totalShort++;
+          if (d === "LONG") { res.totalLong++; longSet.add(t.pairId); }
+          else { res.totalShort++; shortSet.add(t.pairId); }
           if (res.byMode[m]) res.byMode[m][d] = (res.byMode[m][d] || 0) + 1;
         });
+        res.distinctLong = longSet.size;
+        res.distinctShort = shortSet.size;
+        res.longCoins = Array.from(longSet);
+        res.shortCoins = Array.from(shortSet);
         return res;
+      }
+
+      // Single source of truth for auto-trade execution & transparent UI status (NO silent blocks!)
+      function getEntryGuardStatus(an) {
+        if (!an || !an.isConfirmed) return { canExecute: false, code: "NOT_CONFIRMED", shortTag: "", reason: "" };
+        const mId = Number(an.modeStrictness || 6);
+        const dir = (an.direction || "LONG").toUpperCase();
+
+        const hasActiveSamePair = state.history.some(
+          t => t.status === "ACTIVE" && t.pairId === an.pairId && Number(t.modeStrictness || 6) === mId
+        );
+        if (hasActiveSamePair) {
+          return {
+            canExecute: false,
+            code: "ACTIVE_SAME",
+            shortTag: "⚡ ACTIVE",
+            reason: `Trade pehle se Active tab mein chal raha hai (${an.pairLabel} • ${an.modeShort})`
+          };
+        }
+
+        if (CRYPTO_BASKET.includes(an.pairId)) {
+          const exp = getBasketExposure();
+          const modeSameDir = (exp.byMode[mId] && exp.byMode[mId][dir]) || 0;
+          const activeCoins = dir === "LONG" ? exp.longCoins : exp.shortCoins;
+          const distinctSameDir = dir === "LONG" ? exp.distinctLong : exp.distinctShort;
+          const sameCoinOpen = activeCoins.includes(an.pairId);
+
+          if (modeSameDir >= 1) {
+            const otherLbl = activeCoins.filter(id => id !== an.pairId).map(id => (PAIRS.find(p => p.id === id)?.label || id)).join(", ");
+            return {
+              canExecute: false,
+              code: "BASKET_CAP",
+              shortTag: "🛡️ BASKET CAP",
+              reason: `Basket Guard: ${an.modeShort} mein ${otherLbl || "ek crypto coin"} par ${dir} pehle se Active hai (correlated loss rokne ke liye)`
+            };
+          }
+          if (distinctSameDir >= 2 && !sameCoinOpen) {
+            const otherLbl = activeCoins.map(id => (PAIRS.find(p => p.id === id)?.label || id)).join(", ");
+            return {
+              canExecute: false,
+              code: "BASKET_CAP",
+              shortTag: "🛡️ BASKET CAP",
+              reason: `Basket Guard: 2 crypto coins (${otherLbl}) par ${dir} already Active hai (Max 2 distinct coins)`
+            };
+          }
+        }
+
+        const cKey = `M${mId}_${an.pairId}_${an.timeframe}_${dir}_${an.candleTime}`;
+        if (state.alertedCandles[cKey]) {
+          return {
+            canExecute: false,
+            code: "CANDLE_DONE",
+            shortTag: "✓ DONE",
+            reason: `Is ${an.timeframe} candle par trade pehle execute ho chuka hai — next candle ka wait`
+          };
+        }
+
+        const cdKey = `M${mId}_${an.pairId}_${dir}`;
+        const lastTs = state.cooldowns[cdKey] || 0;
+        // Smart cooldown: 20m+ only after SL loss; just 5m after win/normal trade
+        const lastClosedSame = state.history.find(
+          t => t.status !== "ACTIVE" && t.pairId === an.pairId && Number(t.modeStrictness || 6) === mId && (t.direction || "").toUpperCase() === dir
+        );
+        const wasSlLoss = lastClosedSame && lastClosedSame.status === "SL_HIT" && (Date.now() - Number(lastClosedSame.hitTime || lastClosedSame.timestamp || 0) < 3600000);
+        const cdMins = wasSlLoss ? Number((state.aiPolicy && state.aiPolicy.revengeCooldownMins) || 20) : 5;
+        const cooldownMs = cdMins * 60 * 1000;
+        const remMs = cooldownMs - (Date.now() - lastTs);
+        if (lastTs > 0 && remMs > 0) {
+          const remMin = Math.max(1, Math.ceil(remMs / 60000));
+          return {
+            canExecute: false,
+            code: "COOLDOWN",
+            shortTag: `⏳ CD ${remMin}m`,
+            reason: `${wasSlLoss ? "Post-SL" : "Re-entry"} Cooldown active (${remMin} min baaki) — jaldi duplicate entry roki gayi`
+          };
+        }
+
+        return { canExecute: true, code: "READY", shortTag: "🔥 LIVE", reason: "" };
       }
 
       // === RESEARCH UPGRADE: EXHAUSTION / LIQUIDITY-SHOCK ANTI-CHASE GUARD ===
@@ -4460,12 +4552,14 @@
             }
           });
 
-          // Independent Best-of-the-Best Ranker PER MODE (A+, SMC, Fixed 24x7 never block each other!)
+          // Independent Best-of-the-Best Ranker PER MODE (iterate candidates so active/cooldown #1 never blocks #2)
           [6, 5, 3].forEach(modeId => {
             const modeCands = confirmedCandidates.filter(c => Number(c.modeStrictness) === modeId);
             if (modeCands.length > 0) {
               modeCands.sort((a, b) => (b.sniperScore - a.sniperScore) || (b.winProb - a.winProb));
-              tryTriggerEntrySignal(modeCands[0]);
+              for (let i = 0; i < modeCands.length; i++) {
+                if (tryTriggerEntrySignal(modeCands[i])) break;
+              }
             }
           });
 
@@ -4479,38 +4573,17 @@
       }
 
       function tryTriggerEntrySignal(an) {
-        // ZERO-OVERLAP GUARD (Per Mode + Per Coin): Same mode won't double-open on the same coin
-        const hasActiveSamePair = state.history.some(
-          t => t.status === "ACTIVE" && t.pairId === an.pairId && Number(t.modeStrictness || 6) === Number(an.modeStrictness || 6)
-        );
-        if (hasActiveSamePair) return;
-
-        // CORRELATED CRYPTO-BASKET GUARD: BTC/ETH/SOL move together — cap same-direction exposure
-        if (CRYPTO_BASKET.includes(an.pairId)) {
-          const exp = getBasketExposure();
-          const mId = Number(an.modeStrictness || 6);
-          const dir = (an.direction || "LONG").toUpperCase();
-          const modeSameDir = (exp.byMode[mId] && exp.byMode[mId][dir]) || 0;
-          const totalSameDir = dir === "LONG" ? exp.totalLong : exp.totalShort;
-          if (modeSameDir >= 1) return; // Max 1 crypto coin per direction per mode
-          if (totalSameDir >= 2) return; // Max 2 correlated crypto trades in same direction globally
-        }
+        const guard = getEntryGuardStatus(an);
+        if (!guard.canExecute) return false;
 
         const cKey = `M${an.modeStrictness}_${an.pairId}_${an.timeframe}_${an.direction}_${an.candleTime}`;
-        if (state.alertedCandles[cKey]) return;
-
         const cdKey = `M${an.modeStrictness}_${an.pairId}_${an.direction}`;
-        const lastTs = state.cooldowns[cdKey] || 0;
-        const cdMins = Number((state.aiPolicy && state.aiPolicy.revengeCooldownMins) || 20);
-        const cooldownMs = cdMins * 60 * 1000;
-        if (Date.now() - lastTs < cooldownMs) return;
-
         state.alertedCandles[cKey] = true;
         state.cooldowns[cdKey] = Date.now();
 
         const trade = buildTradeObject(an, "SYSTEM");
         state.history.unshift(trade);
-        savePermanentVault();
+        savePermanentVault(true);
 
         // Distinct notification sound per mode
         playChime(an.modeStrictness >= 6 ? "entry_a_plus" : "entry_smc");
@@ -4523,6 +4596,7 @@
         if (state.popupEnabled) {
           openSignalModal(trade);
         }
+        return true;
       }
 
       function tryTriggerFakeBreakoutAlert(an) {
@@ -4979,6 +5053,13 @@
       }
 
       function renderAll() {
+        const activeCntNav = state.history.filter(t => t.status === "ACTIVE").length;
+        const closedCntNav = state.history.length - activeCntNav;
+        const actB = document.getElementById("activeNavBadge");
+        const clsB = document.getElementById("closedNavBadge");
+        if (actB) actB.textContent = String(activeCntNav);
+        if (clsB) clsB.textContent = String(closedCntNav);
+
         renderPairCards();
         renderChartHeaderAndSetup();
         if (state.activeTab === "scanner") {
@@ -5157,14 +5238,19 @@
         if (an.isConfirmed) {
           const isRet = an.entryType === "RETEST_HOLD";
           const isRev = an.entryType === "REVERSAL";
+          const guard = getEntryGuardStatus(an);
+          const guardNoteHtml = (!guard.canExecute && guard.reason)
+            ? `<div style="margin-top:5px; padding:4px 7px; border-radius:7px; background:rgba(0,0,0,0.34); font-size:10.5px; font-weight:800; color:#fef08a;">${guard.shortTag}: ${guard.reason}</div>`
+            : "";
           if (an.isLong) {
             banner.className = "verdict-box buy";
             banner.innerHTML = `
               <div>
                 <div class="v-title">${isRev ? "▲ 🔄 REVERSAL BUY / LONG" : (isRet ? "▲ 🎯 A+ RETEST BUY / LONG" : "▲ CONFIRMED BUY / LONG")} (${an.winProb}% Win)</div>
                 <div class="v-sub">${isRev ? `${an.reversalInfo.reason} • Safe SL (${an.slAtrBuffer}× ATR)` : (isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Green (Buy) lagayein")}</div>
+                ${guardNoteHtml}
               </div>
-              <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${an.score}/7</span>
+              <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${guard.canExecute ? `${an.score}/7` : guard.shortTag}</span>
             `;
           } else {
             banner.className = "verdict-box sell";
@@ -5172,8 +5258,9 @@
               <div>
                 <div class="v-title">${isRev ? "▼ 🔄 REVERSAL SELL / SHORT" : (isRet ? "▼ 🎯 A+ RETEST SELL / SHORT" : "▼ CONFIRMED SELL / SHORT")} (${an.winProb}% Win)</div>
                 <div class="v-sub">${isRev ? `${an.reversalInfo.reason} • Safe SL (${an.slAtrBuffer}× ATR)` : (isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Red (Sell) lagayein")}</div>
+                ${guardNoteHtml}
               </div>
-              <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${an.score}/7</span>
+              <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${guard.canExecute ? `${an.score}/7` : guard.shortTag}</span>
             `;
           }
         } else {
@@ -5275,44 +5362,44 @@
           }
         }
 
-        // Update Live BG Scan Indicators on BOTH Top Mode Tabs
-        const bgEl6 = document.getElementById("mpBgStatus6");
-        const bgEl5 = document.getElementById("mpBgStatus5");
-        if (bgEl6) {
-          const confirmed6 = PAIRS.filter(p => state.analysesByMode[6][p.id]?.isConfirmed);
-          const wait5m6 = PAIRS.filter(p => state.analysesByMode[6][p.id]?.doubleConfirmState === "WAITING_5M");
-          if (confirmed6.length) {
-            bgEl6.textContent = `🔥 LIVE SIGNAL: ${confirmed6.map(p => p.label).join(", ")}`;
-            bgEl6.style.color = "#34d399";
-          } else if (wait5m6.length) {
-            bgEl6.textContent = `⏳ 5M WAIT: ${wait5m6[0].label}`;
-            bgEl6.style.color = "#fcd34d";
+        // Update Live BG Scan Indicators on ALL 3 Top Mode Tabs (with Active/Guard clarity)
+        const formatModeBg = (modeId, el, idleTxt, idleCol, livePrefix) => {
+          if (!el) return;
+          const activeInMode = state.history.filter(t => t.status === "ACTIVE" && Number(t.modeStrictness || 6) === modeId);
+          const confPairs = PAIRS.filter(p => state.analysesByMode[modeId][p.id]?.isConfirmed);
+          if (confPairs.length) {
+            const firstAn = state.analysesByMode[modeId][confPairs[0].id];
+            const g = getEntryGuardStatus(firstAn);
+            if (g.canExecute) {
+              el.textContent = `🔥 ${livePrefix}: ${confPairs.map(p => p.label).join(", ")}`;
+              el.style.color = "#34d399";
+            } else if (g.code === "ACTIVE_SAME") {
+              el.textContent = `⚡ ACTIVE: ${confPairs[0].label}`;
+              el.style.color = "#7dd3fc";
+            } else {
+              el.textContent = `${g.shortTag}: ${confPairs[0].label}`;
+              el.style.color = "#fcd34d";
+            }
+          } else if (activeInMode.length) {
+            el.textContent = `⚡ ACTIVE (${activeInMode.length}): ${activeInMode[0].pairLabel}`;
+            el.style.color = "#7dd3fc";
+          } else if (modeId === 6) {
+            const wait5m6 = PAIRS.filter(p => state.analysesByMode[6][p.id]?.doubleConfirmState === "WAITING_5M");
+            if (wait5m6.length) {
+              el.textContent = `⏳ 5M WAIT: ${wait5m6[0].label}`;
+              el.style.color = "#fcd34d";
+            } else {
+              el.textContent = idleTxt;
+              el.style.color = idleCol;
+            }
           } else {
-            bgEl6.textContent = "● BG SCAN ACTIVE (4 COINS)";
-            bgEl6.style.color = "#fcd34d";
+            el.textContent = idleTxt;
+            el.style.color = idleCol;
           }
-        }
-        if (bgEl5) {
-          const confirmed5 = PAIRS.filter(p => state.analysesByMode[5][p.id]?.isConfirmed);
-          if (confirmed5.length) {
-            bgEl5.textContent = `🔥 LIVE SIGNAL: ${confirmed5.map(p => p.label).join(", ")}`;
-            bgEl5.style.color = "#34d399";
-          } else {
-            bgEl5.textContent = "● BG SCAN";
-            bgEl5.style.color = "#7dd3fc";
-          }
-        }
-        const bgEl3 = document.getElementById("mpBgStatus3");
-        if (bgEl3) {
-          const confirmed3 = PAIRS.filter(p => state.analysesByMode[3][p.id]?.isConfirmed);
-          if (confirmed3.length) {
-            bgEl3.textContent = `🔥 FIXED SIGNAL: ${confirmed3.map(p => p.label).join(", ")}`;
-            bgEl3.style.color = "#34d399";
-          } else {
-            bgEl3.textContent = "● 24×7 SCAN";
-            bgEl3.style.color = "#d8b4fe";
-          }
-        }
+        };
+        formatModeBg(6, document.getElementById("mpBgStatus6"), "● BG SCAN ACTIVE (4 COINS)", "#fcd34d", "LIVE SIGNAL");
+        formatModeBg(5, document.getElementById("mpBgStatus5"), "● BG SCAN", "#7dd3fc", "LIVE SIGNAL");
+        formatModeBg(3, document.getElementById("mpBgStatus3"), "● 24×7 SCAN", "#d8b4fe", "FIXED SIGNAL");
 
         // Fake Breakout Live Alert Banner (with exact reason)
         const fbBanner = document.getElementById("fakeBreakoutBanner");
@@ -5441,8 +5528,8 @@
         }
         if (bskValEl && bskSubEl) {
           const exp = getBasketExposure();
-          bskValEl.textContent = `${exp.totalLong}L / ${exp.totalShort}S (Max 2)`;
-          bskValEl.className = (exp.totalLong >= 2 || exp.totalShort >= 2) ? "t-amber" : "t-green";
+          bskValEl.textContent = `${exp.distinctLong}L / ${exp.distinctShort}S Coins (Max 2)`;
+          bskValEl.className = (exp.distinctLong >= 2 || exp.distinctShort >= 2) ? "t-amber" : "t-green";
           bskSubEl.textContent = `Min SL ${(getMinSlPct(pair.id)*100).toFixed(2)}% • TP1 ≥${(ROUND_TRIP_COST_PCT*MIN_TP1_COST_MULT).toFixed(2)}%`;
         }
 
@@ -6607,9 +6694,11 @@
         btn.style.background = "rgba(244,63,94,0.16)";
         btn.style.color = "#fda4af";
         state.history = [];
-        savePermanentVault();
+        state.cooldowns = {};
+        state.alertedCandles = {};
+        savePermanentVault(true);
         renderAll();
-        showToast("Saari history clear kar di gayi");
+        showToast("Saari history aur cooldowns clear kar diye gaye");
       };
 
       window.openBackupModal = function () {
