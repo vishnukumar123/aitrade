@@ -862,6 +862,20 @@
           <div id="mtfStatusLine" style="font-size:10px; color:#cbd5e1; margin-top:5px;">1H: -- • 15M Sweep: -- • 5M BOS: --</div>
         </div>
 
+        <!-- Research Upgrade: Regime Filter, 4-Step Reversal Engine & Crypto Basket Cap -->
+        <div id="researchGuardStrip" class="sr-strip mono" style="margin-bottom:6px;">
+          <div class="sr-pill-box" style="border-color:rgba(192,132,252,0.36); background:rgba(192,132,252,0.06);">
+            <span style="font-size:9px; color:#d8b4fe; font-weight:800;">🔄 REVERSAL ENGINE (4-STEP)</span><br>
+            <strong id="revStatusVal" style="color:#fff;">NONE (0/4)</strong>
+            <div id="revStatusSub" style="font-size:9px; color:#94a3b8; margin-top:2px;">Sweep + Exhaustion + EMA/VWAP + R:R</div>
+          </div>
+          <div class="sr-pill-box" style="border-color:rgba(16,185,129,0.32); background:rgba(16,185,129,0.05);">
+            <span style="font-size:9px; color:#6ee7b7; font-weight:800;">🛡️ BASKET &amp; FEE GUARD</span><br>
+            <strong id="basketStatusVal" style="color:#fff;">0L / 0S (Max 2)</strong>
+            <div id="basketStatusSub" style="font-size:9px; color:#94a3b8; margin-top:2px;">Min SL 0.55% • Fee-Safe R:R</div>
+          </div>
+        </div>
+
         <div class="sr-strip mono" style="margin-bottom:6px;">
           <div class="sr-pill-box" style="border-color:rgba(56,189,248,0.32);">
             <span style="font-size:9.5px; color:#7dd3fc; font-weight:800;">SESSION TIMING (IST)</span><br>
@@ -1293,6 +1307,11 @@
       const FX_CACHE_KEY = "inst_smc_usdinr_rate_v1";
       // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
       const ROUND_TRIP_COST_PCT = 0.12;
+      const MIN_TP1_COST_MULT = 5; // TP1 must be >= 5x round-trip cost (0.60% min)
+      const CRYPTO_BASKET = ["BTCUSD", "ETHUSD", "SOLUSD"];
+      function getMinSlPct(pairId) {
+        return pairId === "XAUTUSD" ? 0.0040 : 0.0055; // 0.40% Gold, 0.55% Crypto noise floor
+      }
 
       // Bg Alert, Pop-up, and Sound are ALWAYS ON by default (no screen clutter buttons)
       const state = {
@@ -1340,8 +1359,8 @@
           bonusWinProb: 0,
           bonusVolRatio: 0,
           bonusSrAtr: 0,
-          emaStretchCap: 3.0,
-          revengeCooldownMins: 15,
+          emaStretchCap: 2.20,
+          revengeCooldownMins: 20,
           blockedSessions: [],
           blockedDirections: [],
           lossDnaBlacklist: [],
@@ -1595,7 +1614,7 @@
                 ...parsed,
                 blockedSessions: [],
                 blockedDirections: [],
-                emaStretchCap: Math.max(2.4, Number(parsed.emaStretchCap || 3.0)),
+                emaStretchCap: Math.max(1.80, Math.min(2.60, Number(parsed.emaStretchCap || 2.20))),
                 minSniperScoreAPlus: Math.min(72, Number(parsed.minSniperScoreAPlus || 66)),
                 minSniperScoreSmc: Math.min(64, Number(parsed.minSniperScoreSmc || 60))
               };
@@ -1613,8 +1632,8 @@
         p.bonusWinProb = Math.max(0, Math.min(12, Math.round(Number(p.bonusWinProb || 0))));
         p.bonusVolRatio = Number(Math.max(0, Math.min(0.65, Number(p.bonusVolRatio || 0))).toFixed(2));
         p.bonusSrAtr = Number(Math.max(0, Math.min(0.55, Number(p.bonusSrAtr || 0))).toFixed(2));
-        p.emaStretchCap = Number(Math.max(2.20, Math.min(3.40, Number(p.emaStretchCap || 3.00))).toFixed(2));
-        p.revengeCooldownMins = Math.max(15, Math.min(60, Math.round(Number(p.revengeCooldownMins || 15))));
+        p.emaStretchCap = Number(Math.max(1.80, Math.min(2.60, Number(p.emaStretchCap || 2.20))).toFixed(2));
+        p.revengeCooldownMins = Math.max(20, Math.min(60, Math.round(Number(p.revengeCooldownMins || 20))));
         if (!Array.isArray(p.blockedSessions)) p.blockedSessions = [];
         if (!Array.isArray(p.blockedDirections)) p.blockedDirections = [];
         return p;
@@ -1711,7 +1730,7 @@
 
       function buildSituationFingerprint(obj) {
         const dir = (obj.direction || "LONG").toUpperCase();
-        const entryTier = obj.entryType === "RETEST_HOLD" ? "RETEST" : "BREAKOUT";
+        const entryTier = obj.entryType === "RETEST_HOLD" ? "RETEST" : (obj.entryType === "REVERSAL" ? "REVERSAL" : "BREAKOUT");
         const vol = Number(obj.volumeRatio || 1.15);
         const volTier = vol >= 1.50 ? "HIGH_VOL" : (vol >= 1.10 ? "MID_VOL" : "LOW_VOL");
         const srAtr = Number(obj.srAtrRoom || 0.65);
@@ -1997,7 +2016,7 @@
         const oldVol = Number(state.aiPolicy.bonusVolRatio || 0);
         const oldSr = Number(state.aiPolicy.bonusSrAtr || 0);
         const oldProb = Number(state.aiPolicy.bonusWinProb || 0);
-        const oldStretch = Number(state.aiPolicy.emaStretchCap || 3.0);
+        const oldStretch = Number(state.aiPolicy.emaStretchCap || 2.20);
         const oldSniperA = Number(state.aiPolicy.minSniperScoreAPlus || 66);
 
         const candidates = [];
@@ -2791,6 +2810,176 @@
         return { middle, upper, lower };
       }
 
+      
+      // === RESEARCH UPGRADE: CORRELATED BASKET EXPOSURE TRACKER ===
+      function getBasketExposure() {
+        const active = state.history.filter(t => t.status === "ACTIVE" && CRYPTO_BASKET.includes(t.pairId));
+        const res = { totalLong: 0, totalShort: 0, byMode: { 6: { LONG: 0, SHORT: 0 }, 5: { LONG: 0, SHORT: 0 }, 3: { LONG: 0, SHORT: 0 } } };
+        active.forEach(t => {
+          const m = Number(t.modeStrictness || 6);
+          const d = (t.direction || "LONG").toUpperCase();
+          if (d === "LONG") res.totalLong++;
+          else res.totalShort++;
+          if (res.byMode[m]) res.byMode[m][d] = (res.byMode[m][d] || 0) + 1;
+        });
+        return res;
+      }
+
+      // === RESEARCH UPGRADE: EXHAUSTION / LIQUIDITY-SHOCK ANTI-CHASE GUARD ===
+      function detectExhaustionAndStreaks(closedBars, curr, atr, isLong) {
+        const safeAtr = Math.max(atr, curr.close * 0.0005);
+        let bullStreak = 0, bearStreak = 0;
+        for (let i = closedBars.length - 1; i >= Math.max(0, closedBars.length - 7); i--) {
+          const b = closedBars[i];
+          if (b.close > b.open) {
+            if (bearStreak > 0) break;
+            bullStreak++;
+          } else if (b.close < b.open) {
+            if (bullStreak > 0) break;
+            bearStreak++;
+          } else {
+            break;
+          }
+        }
+        const bar4 = closedBars[Math.max(0, closedBars.length - 4)];
+        const move4Atr = Math.abs(curr.close - bar4.open) / safeAtr;
+        const upExhausted = (bullStreak >= 4) || (bullStreak >= 3 && move4Atr >= 3.2);
+        const downExhausted = (bearStreak >= 4) || (bearStreak >= 3 && move4Atr >= 3.2);
+        const blocked = isLong ? upExhausted : downExhausted;
+        const streak = isLong ? bullStreak : bearStreak;
+        const reason = blocked
+          ? `${streak} lagatar ${isLong ? "green" : "red"} candles (${move4Atr.toFixed(1)}× ATR stretch) — late ${isLong ? "LONG" : "SHORT"} chase blocked (overshoot/reversal risk)`
+          : "";
+        return {
+          bullStreak,
+          bearStreak,
+          move4Atr: Number(move4Atr.toFixed(2)),
+          upExhausted,
+          downExhausted,
+          blocked,
+          reason
+        };
+      }
+
+      // === RESEARCH UPGRADE: 4-STEP TREND REVERSAL ENGINE ===
+      // 1) Forced pressure / liquidation sweep + reclaim  2) Exhaustion vs momentum
+      // 3) Structure shift (VWAP / 9 EMA reclaim close)   4) Cost-to-reward & S/R room
+      function detectTrendReversalSetup(closedBars, liveBar, atr, avgVol, cEma9, cVwap, support, resistance, futMicro, pairId) {
+        const cLen = closedBars.length;
+        const empty = {
+          active: false, direction: null, isLong: true, stage: "NONE", stepsPassed: 0,
+          sweepLevel: null, sweepExtreme: null, sweepVolRatio: 0, wickPct: 0,
+          oiUnwind: false, fundingExtreme: false, reason: "", shortTag: ""
+        };
+        if (cLen < 24) return empty;
+        const safeAtr = Math.max(atr, liveBar.close * 0.0005);
+        const safeVol = Math.max(avgVol, 0.0001);
+        const curr = closedBars[cLen - 1];
+        const minSlFloor = liveBar.close * getMinSlPct(pairId);
+
+        const oiPct = Number((futMicro && futMicro.oiChangePct) || 0);
+        const fundRate = (futMicro && futMicro.fundingRate !== null && futMicro.fundingRate !== undefined) ? Number(futMicro.fundingRate) : null;
+
+        const evalSide = (isLong) => {
+          const prior = closedBars.slice(Math.max(0, cLen - 26), Math.max(1, cLen - 4));
+          if (prior.length < 10) return empty;
+          const swingLvl = isLong
+            ? Math.min(...prior.map(b => b.low))
+            : Math.max(...prior.map(b => b.high));
+          const srRef = isLong ? Math.min(swingLvl, support) : Math.max(swingLvl, resistance);
+
+          // Step 1: Forced sweep + reclaim within last 4 closed bars
+          let sweepBar = null, sweepIdx = -1, sweepWickPct = 0, sweepVolRatio = 0, sweepRef = srRef;
+          for (let i = cLen - 1; i >= Math.max(0, cLen - 4); i--) {
+            const b = closedBars[i];
+            const rng = Math.max(b.high - b.low, b.close * 0.0004);
+            const upW = (b.high - Math.max(b.open, b.close)) / rng;
+            const loW = (Math.min(b.open, b.close) - b.low) / rng;
+            const vRat = b.volume / safeVol;
+            if (isLong) {
+              const swept = (b.low < swingLvl * 0.9997 && b.close > swingLvl * 0.9995 && loW >= 0.38);
+              if (swept && (!sweepBar || loW * 100 > sweepWickPct)) {
+                sweepBar = b; sweepIdx = i; sweepWickPct = Math.round(loW * 100); sweepVolRatio = Number(vRat.toFixed(2)); sweepRef = swingLvl;
+              }
+            } else {
+              const swept = (b.high > swingLvl * 1.0003 && b.close < swingLvl * 1.0005 && upW >= 0.38);
+              if (swept && (!sweepBar || upW * 100 > sweepWickPct)) {
+                sweepBar = b; sweepIdx = i; sweepWickPct = Math.round(upW * 100); sweepVolRatio = Number(vRat.toFixed(2)); sweepRef = swingLvl;
+              }
+            }
+          }
+          if (!sweepBar) return empty;
+
+          const step1 = true;
+          const oiUnwind = oiPct <= -0.25;
+          const fundingExtreme = fundRate !== null && (isLong ? fundRate <= -0.02 : fundRate >= 0.02);
+
+          // Step 2: Exhaustion / climax pressure (not clean continuation momentum)
+          const preSlice = closedBars.slice(Math.max(0, sweepIdx - 5), sweepIdx + 1);
+          const sameColorCount = preSlice.filter(b => isLong ? b.close < b.open : b.close > b.open).length;
+          const preMoveAtr = preSlice.length >= 2
+            ? Math.abs(sweepBar.close - preSlice[0].open) / safeAtr
+            : 0;
+          const noFollowThrough = isLong
+            ? (curr.low >= sweepBar.low * 0.999 && curr.close >= sweepBar.close * 0.9995)
+            : (curr.high <= sweepBar.high * 1.001 && curr.close <= sweepBar.close * 1.0005);
+          const step2 = (sameColorCount >= 3 || preMoveAtr >= 1.8 || sweepVolRatio >= 1.30 || oiUnwind || fundingExtreme) && noFollowThrough;
+
+          // Step 3: Structure shift — clean reclaim candle close past 9 EMA or VWAP
+          const cRng = Math.max(curr.high - curr.low, curr.close * 0.0004);
+          const cBody = Math.abs(curr.close - curr.open) / cRng;
+          const cUpW = (curr.high - Math.max(curr.open, curr.close)) / cRng;
+          const cLoW = (Math.min(curr.open, curr.close) - curr.low) / cRng;
+          const step3 = isLong
+            ? (curr.close > curr.open && cBody >= 0.34 && cUpW <= 0.45 && (curr.close >= cEma9 || curr.close >= cVwap) && liveBar.close >= sweepRef)
+            : (curr.close < curr.open && cBody >= 0.34 && cLoW <= 0.45 && (curr.close <= cEma9 || curr.close <= cVwap) && liveBar.close <= sweepRef);
+
+          // Step 4: Cost-to-Reward & Room check (target toward opposite S/R or VWAP must cover fees & risk)
+          const sweepExtreme = isLong ? sweepBar.low : sweepBar.high;
+          const slDist = Math.max(Math.abs(liveBar.close - sweepExtreme) + safeAtr * 0.50, safeAtr * 1.40, minSlFloor);
+          const slPct = (slDist / liveBar.close) * 100;
+          const roomToOpp = isLong ? Math.max(0, resistance - liveBar.close) : Math.max(0, liveBar.close - support);
+          const roomPct = (roomToOpp / liveBar.close) * 100;
+          const step4 = slPct <= 2.8 && (roomPct >= Math.max(ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT, slPct * 1.4) || (isLong ? liveBar.close > resistance : liveBar.close < support));
+
+          const stepsPassed = (step1 ? 1 : 0) + (step2 ? 1 : 0) + (step3 ? 1 : 0) + (step4 ? 1 : 0);
+          let stage = "NONE";
+          if (step1 && step2 && step3 && step4) stage = "REVERSAL_CONFIRMED";
+          else if (step1 && step2) stage = "SWEEP_WATCH";
+
+          const clues = [`Sweep ${sweepWickPct}% wick`, `Vol ${sweepVolRatio}x`];
+          if (oiUnwind) clues.push(`OI ${oiPct.toFixed(2)}%`);
+          if (fundingExtreme) clues.push(`Fund ${fundRate.toFixed(3)}%`);
+          const reason = stage === "REVERSAL_CONFIRMED"
+            ? `${isLong ? "Bullish" : "Bearish"} Reversal 4/4: ${clues.join(" • ")} + EMA/VWAP reclaim close`
+            : `${isLong ? "Bullish" : "Bearish"} Sweep Watch (${stepsPassed}/4): ${clues.join(" • ")} — ${step3 ? "Room/cost wait" : "9 EMA/VWAP close ka wait"}`;
+
+          return {
+            active: stage !== "NONE",
+            direction: isLong ? "LONG" : "SHORT",
+            isLong,
+            stage,
+            stepsPassed,
+            sweepLevel: sweepRef,
+            sweepExtreme,
+            sweepVolRatio,
+            wickPct: sweepWickPct,
+            oiUnwind,
+            fundingExtreme,
+            reason,
+            shortTag: stage === "REVERSAL_CONFIRMED" ? "REV 4/4" : `REV ${stepsPassed}/4`
+          };
+        };
+
+        const bullRev = evalSide(true);
+        const bearRev = evalSide(false);
+        if (bullRev.stage === "REVERSAL_CONFIRMED" && bearRev.stage !== "REVERSAL_CONFIRMED") return bullRev;
+        if (bearRev.stage === "REVERSAL_CONFIRMED" && bullRev.stage !== "REVERSAL_CONFIRMED") return bearRev;
+        if (bullRev.stepsPassed > bearRev.stepsPassed) return bullRev;
+        if (bearRev.stepsPassed > bullRev.stepsPassed) return bearRev;
+        return bullRev.active ? bullRev : empty;
+      }
+
       // MODE 3: Pure Static Fixed 24x7 Mode (NO self-update, NO benchmark, 24x7 Off-Session & Weekend ON, uses EMA 9/20 + VWAP + S/R + Volume + BB + RSI + ATR)
       function evaluateStaticFixedMode(pair, md) {
         const modeLabel = "Fixed 24×7 (EMA/VWAP + S/R-BB-RSI)";
@@ -2858,7 +3047,7 @@
         const recent8Low = Math.min(...closedBars.slice(-9, -1).map(c => c.low));
 
         const bullBreakoutClose = (curr.close > curr.open) &&
-          (bodyRatio >= 0.34) &&
+          (bodyRatio >= 0.38) &&
           (upperWickRatio <= 0.45) &&
           (
             curr.close > recent8High ||
@@ -2868,7 +3057,7 @@
           );
 
         const bearBreakoutClose = (curr.close < curr.open) &&
-          (bodyRatio >= 0.34) &&
+          (bodyRatio >= 0.38) &&
           (lowerWickRatio <= 0.45) &&
           (
             curr.close < recent8Low ||
@@ -2899,10 +3088,11 @@
               : `Lower wick / rejection trap detect hua (${(lowerWickRatio * 100).toFixed(0)}% wick) — candle breakdown ke neeche clean close nahi hui.`)
           : "";
 
-        // Fixed ATR-based SL and ATR-based TP1 / TP2 (No self-update, No benchmark)
-        const slDist = Math.max(atr * 1.25, entry * 0.0028);
-        const tp1Dist = atr * 1.80;
-        const tp2Dist = atr * 3.20;
+        // Fixed ATR-based SL and Fee-Adjusted TP1 / TP2 (Noise-safe min SL: 0.55% Crypto / 0.40% Gold)
+        const minSlFloor = entry * getMinSlPct(pair.id);
+        const slDist = Math.max(atr * 1.60, minSlFloor);
+        const tp1Dist = Math.max(atr * 2.40, slDist * 1.65);
+        const tp2Dist = Math.max(atr * 4.00, slDist * 2.80);
 
         const stopLoss = isLong ? entry - slDist : entry + slDist;
         const target1 = isLong ? entry + tp1Dist : entry - tp1Dist;
@@ -2918,12 +3108,19 @@
         const srPass = isLong
           ? ((openSkyUp || distToRes >= atr * 0.50) && entry >= support * 0.999)
           : ((openSkyDown || distToSup >= atr * 0.50) && entry <= resistance * 1.001);
-        const volPass = maxVolRatio >= 1.10;
+        const exhInfo = detectExhaustionAndStreaks(closedBars, curr, atr, isLong);
+        const emaStretchM3 = Math.abs(entry - cEma9) / Math.max(atr, entry * 0.0005);
+        const antiChaseOk = !exhInfo.blocked && emaStretchM3 <= 2.20;
+        const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.45;
+        const mbRegime = (state.marketBehaviour && state.marketBehaviour.regime) || "BALANCED";
+        const regimeChopBlocked = mbRegime.includes("CHOP");
+
+        const volPass = maxVolRatio >= 1.20;
         const bbPass = isLong
-          ? (curr.close >= cBbMid && entry <= cBbUpper * 1.008)
-          : (curr.close <= cBbMid && entry >= cBbLower * 0.992);
-        const rsiPass = isLong ? (rsi >= 45 && rsi <= 76) : (rsi >= 24 && rsi <= 55);
-        const atrSafePass = atr > 0 && tp1Dist > slDist * 1.1 && !fakeBreakoutDetected;
+          ? (curr.close >= cBbMid && entry <= cBbUpper * 1.006)
+          : (curr.close <= cBbMid && entry >= cBbLower * 0.994);
+        const rsiPass = isLong ? (rsi >= 46 && rsi <= 74) : (rsi >= 26 && rsi <= 54);
+        const atrSafePass = atr > 0 && costRewardOk && antiChaseOk && !fakeBreakoutDetected;
 
         const c1 = emaVwapPass;
         const c2 = confirmedBreakoutClose;
@@ -2952,7 +3149,7 @@
             pass: c3
           },
           {
-            title: "4. Volume Confirmation (Fixed ≥1.10x)",
+            title: "4. Volume Confirmation (Fixed ≥1.20x)",
             detail: `Volume: ${maxVolRatio.toFixed(2)}x Avg (Live ${currVolRatio.toFixed(2)}x)`,
             pass: c4
           },
@@ -2967,8 +3164,8 @@
             pass: c6
           },
           {
-            title: "7. ATR Target (1.8x/3.2x) & No Trap Wick",
-            detail: fakeBreakoutDetected ? fakeBreakoutReason : `ATR $${fmt(atr, pair.decimals)} • SL -${slPct}% • TP1 +${tp1Pct}% • TP2 +${tp2Pct}%`,
+            title: "7. Noise-Safe SL + Anti-Chase + Fee R:R",
+            detail: fakeBreakoutDetected ? fakeBreakoutReason : (exhInfo.blocked ? exhInfo.reason : (!costRewardOk ? `TP1 (+${tp1Pct}%) fee-adjusted R:R se chhota hai` : `SL -${slPct}% (Safe) • TP1 +${tp1Pct}% • TP2 +${tp2Pct}%`)),
             pass: c7
           }
         ];
@@ -2990,9 +3187,8 @@
         const avgRange = closedBars.slice(-20).reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / Math.max(1, closedBars.slice(-20).length);
         const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low);
         const moveRatio = latestRange / Math.max(avgRange, liveBar.close * 0.0003);
-        const hasRealMovement = moveRatio >= 0.55;
-
-        const isConfirmed = (hasRealMovement && c1 && c2 && c3 && c4 && c5 && c6 && c7);
+        const hasRealMovement = moveRatio >= 0.78;
+        const isConfirmed = (hasRealMovement && !regimeChopBlocked && c1 && c2 && c3 && c4 && c5 && c6 && c7);
         const isShadowSetup = !isConfirmed && (c1 && c2 && c3 && c4);
 
         return {
@@ -3052,7 +3248,13 @@
           blockedByZone: !c5,
           blockedByVwap: !c1,
           blockedByMacro: false,
-          isOverextended: false,
+          isOverextended: !antiChaseOk,
+          exhaustionInfo: exhInfo,
+          exhaustionBlocked: exhInfo.blocked,
+          costRewardOk,
+          regimeChopBlocked,
+          reversalInfo: detectTrendReversalSetup(closedBars, liveBar, atr, avgVol, cEma9, cVwap, support, resistance, md.futures, pair.id),
+          liveBarTime: Number(liveBar.time || 0),
           rsiSweetSpot: c6,
           rsiVal: rsi,
           vwapLevel: cVwap,
@@ -3524,8 +3726,8 @@
         const bullScore = (macro4hBull ? 2.5 : 0) + (trend1hBull ? 2.5 : 0) + (bullStack ? 2.5 : 0) + (curr.close >= cVwap * 0.999 ? 2.0 : 0) + (sweptLow ? 1.5 : 0);
         const bearScore = (macro4hBear ? 2.5 : 0) + (trend1hBear ? 2.5 : 0) + (bearStack ? 2.5 : 0) + (curr.close <= cVwap * 1.001 ? 2.0 : 0) + (sweptHigh ? 1.5 : 0);
 
-        const direction = (bullScore >= bearScore) ? "LONG" : "SHORT";
-        const isLong = direction === "LONG";
+        let direction = (bullScore >= bearScore) ? "LONG" : "SHORT";
+        let isLong = direction === "LONG";
 
         // 5. Candle Anatomy & Volume Ratios
         function barStats(bar) {
@@ -3568,8 +3770,18 @@
         const srExhaustedReady = opposingSrInfo && opposingSrInfo.exhausted;
         const srStrongWallAhead = opposingSrInfo && opposingSrInfo.strongDefense && ((isLong ? distToRes : distToSup) < atr * 0.90) && !(isLong ? openSkyUp : openSkyDown);
 
+        // 5b. RESEARCH: Exhaustion Anti-Chase + 4-Step Trend Reversal Detection
+        const reversalInfo = detectTrendReversalSetup(closedBars, liveBar, atr, avgVol, cEma9, cVwap, support, resistance, md.futures, pair.id);
+        const isReversalConfirmed = reversalInfo && reversalInfo.stage === "REVERSAL_CONFIRMED";
+        if (isReversalConfirmed) {
+          direction = reversalInfo.direction;
+          isLong = reversalInfo.isLong;
+        }
+        const exhaustionInfo = detectExhaustionAndStreaks(closedBars, curr, atr, isLong);
+        const exhaustionBlocked = !isReversalConfirmed && exhaustionInfo.blocked;
+
         // 6. EXPLICIT BREAKOUT CANDLE CLOSE & FAKE BREAKOUT DETECTION (WITH EXACT KARAN)
-        const minBodyReq = isAPlus ? 0.34 : 0.30;
+        const minBodyReq = 0.36;
         const currCleanBreakoutClose = isLong
           ? (curr.close > curr.open && bodyRatio >= minBodyReq && curr.close >= cVwap * 0.9992 && upperWickRatio <= 0.48 && !(curr.high >= resistance && curr.close < resistance * 0.9992))
           : (curr.close < curr.open && bodyRatio >= minBodyReq && curr.close <= cVwap * 1.0008 && lowerWickRatio <= 0.48 && !(curr.low <= support && curr.close > support * 1.0008));
@@ -3675,7 +3887,7 @@
           : (isLong ? (macroBull || curr.close >= cVwap * 0.998) : (macroBear || curr.close <= cVwap * 1.002));
 
         const emaStretch = Math.abs(entry - cEma9) / Math.max(atr, entry * 0.0005);
-        const maxStretchAllowed = Number(aiPol.emaStretchCap || 3.0);
+        const maxStretchAllowed = Number(aiPol.emaStretchCap || 2.20);
         const isOverextended = emaStretch > maxStretchAllowed;
 
         // Only block extreme zone if trend & breakout momentum are ABSENT — never block a genuine trending breakout!
@@ -3701,11 +3913,13 @@
           if (recent5[i].high < recent5[i - 2].low || recent5[i].close <= recent5[i].open) bearFvg = true;
         }
 
-        // Retest-Safe Stop Loss: anchor 0.55x ATR (A+) / 0.45x ATR (SMC) behind broken level AND structure
-        const slAtrBuffer = isAPlus ? 0.55 : 0.45;
+        // Retest/Reversal-Safe Stop Loss: noise floor 0.55% Crypto / 0.40% Gold + wider ATR buffer
+        const slAtrBuffer = isAPlus ? 0.65 : 0.55;
         const last4SwingLow = Math.min(...closedBars.slice(-4).map(c => c.low), liveBar.low);
         const last4SwingHigh = Math.max(...closedBars.slice(-4).map(c => c.high), liveBar.high);
-        const brokenLvlForSl = (retestInfo && retestInfo.brokenLevel) ? retestInfo.brokenLevel : closeMarginInfo.refLevel;
+        const brokenLvlForSl = isReversalConfirmed
+          ? reversalInfo.sweepExtreme
+          : ((retestInfo && retestInfo.brokenLevel) ? retestInfo.brokenLevel : closeMarginInfo.refLevel);
         const structSl = isLong ? (last4SwingLow - atr * slAtrBuffer) : (last4SwingHigh + atr * slAtrBuffer);
         let slAnchor = structSl;
         if (brokenLvlForSl && !isNaN(brokenLvlForSl)) {
@@ -3715,10 +3929,11 @@
             slAnchor = isLong ? Math.min(structSl, levelSafeSl) : Math.max(structSl, levelSafeSl);
           }
         }
-        const riskDist = Math.max(Math.abs(entry - slAnchor), atr * (isRetestEntry ? 1.15 : 1.45), entry * 0.0032);
+        const minSlFloor = entry * getMinSlPct(pair.id);
+        const riskDist = Math.max(Math.abs(entry - slAnchor), atr * (isRetestEntry ? 1.25 : 1.55), minSlFloor);
 
-        const tp1Mult = isAPlus ? 2.0 : 1.5;
-        const tp2Mult = isAPlus ? 3.8 : 2.8;
+        const tp1Mult = isAPlus ? 2.0 : 1.6;
+        const tp2Mult = isAPlus ? 3.8 : 2.9;
 
         const entryLow = isRetestEntry
           ? (isLong ? Math.min(entry, retestInfo.brokenLevel) - atr * 0.10 : entry)
@@ -3733,17 +3948,20 @@
         const slPct = Number(((Math.abs(entry - stopLoss) / entry) * 100).toFixed(2));
         const tp1Pct = Number(((Math.abs(target1 - entry) / entry) * 100).toFixed(2));
         const tp2Pct = Number(((Math.abs(target2 - entry) / entry) * 100).toFixed(2));
+        const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.45;
 
-        const r1 = isLong ? macroBull : macroBear;
-        const r2 = vwapAligned;
+        const r1 = isReversalConfirmed ? true : (isLong ? macroBull : macroBear);
+        const r2 = isReversalConfirmed ? true : vwapAligned;
         const r3 = srRoomClear && !blockedByZone;
-        const r4 = !fakeBreakoutDetected && (isAPlus
-          ? (doubleConfirmState === "CONFIRMED" || doubleConfirmState === "RETEST_CONFIRMED")
-          : (currCleanBreakoutClose && closeMarginInfo.passedSmc));
-        const r5 = isRetestEntry || (isLong ? (sweptLow || bullFvg || bullStack) : (sweptHigh || bearFvg || bearStack));
-        const effVolRatioForRule = isRetestEntry ? retestInfo.brkVolRatio : maxVolRatio;
-        const r6 = isAPlus ? (effVolRatioForRule >= 1.50) : (maxVolRatio >= 0.95);
-        const r7 = rsiSweetSpot && !isOverextended && slPct <= 3.0;
+        const r4 = isReversalConfirmed
+          ? true
+          : (!fakeBreakoutDetected && (isAPlus
+              ? (doubleConfirmState === "CONFIRMED" || doubleConfirmState === "RETEST_CONFIRMED")
+              : (currCleanBreakoutClose && closeMarginInfo.passedSmc)));
+        const r5 = isReversalConfirmed || isRetestEntry || (isLong ? (sweptLow || bullFvg || bullStack) : (sweptHigh || bearFvg || bearStack));
+        const effVolRatioForRule = isReversalConfirmed ? Math.max(maxVolRatio, reversalInfo.sweepVolRatio) : (isRetestEntry ? retestInfo.brkVolRatio : maxVolRatio);
+        const r6 = isAPlus ? (effVolRatioForRule >= (isReversalConfirmed ? 1.30 : 1.50)) : (effVolRatioForRule >= 1.15);
+        const r7 = rsiSweetSpot && !isOverextended && !exhaustionBlocked && costRewardOk && slPct <= 3.0;
 
         let winProb = 52;
         if (r1) winProb += 8;
@@ -3786,10 +4004,12 @@
 
         const rules = [
           {
-            title: "1. HTF (4H / 1H) Trend Alignment",
-            detail: isLong
-              ? (macro4hBull ? "4H + 1H Trend Bullish" : (macroBull ? "1H Bullish Reversal Above VWAP" : "HTF Bearish — Waiting"))
-              : (macro4hBear ? "4H + 1H Trend Bearish" : (macroBear ? "1H Bearish Reversal Below VWAP" : "HTF Bullish — Waiting")),
+            title: isReversalConfirmed ? "1. 🔄 4-Step Trend Reversal Override" : "1. HTF (4H / 1H) Trend Alignment",
+            detail: isReversalConfirmed
+              ? reversalInfo.reason
+              : (isLong
+                  ? (macro4hBull ? "4H + 1H Trend Bullish" : (macroBull ? "1H Bullish Reversal Above VWAP" : "HTF Bearish — Waiting"))
+                  : (macro4hBear ? "4H + 1H Trend Bearish" : (macroBear ? "1H Bearish Reversal Below VWAP" : "HTF Bullish — Waiting"))),
             pass: r1
           },
           {
@@ -3811,8 +4031,8 @@
             pass: r3
           },
           {
-            title: isAPlus ? "4. ATR Margin (0.30×) + Retest / Anti-Spike" : "4. ATR Close Margin (0.20×) & Fakeout Guard",
-            detail: rule4Detail,
+            title: isReversalConfirmed ? "4. Sweep + EMA/VWAP Reclaim Shift" : (isAPlus ? "4. ATR Margin (0.30×) + Retest / Anti-Spike" : "4. ATR Close Margin (0.20×) & Fakeout Guard"),
+            detail: isReversalConfirmed ? `✓ Swept $${fmt(reversalInfo.sweepLevel, pair.decimals)} (${reversalInfo.wickPct}% wick) + Reclaimed` : rule4Detail,
             pass: r4
           },
           {
@@ -3830,8 +4050,8 @@
             pass: r6
           },
           {
-            title: `7. RSI & Retest-Safe SL (${slAtrBuffer}× ATR)`,
-            detail: `RSI ${rsi.toFixed(0)} • SL -${slPct}% • TP1 +${tp1Pct}% • TP2 +${tp2Pct}%`,
+            title: `7. RSI, Anti-Chase & Fee-Safe SL (${slAtrBuffer}× ATR)`,
+            detail: exhaustionBlocked ? exhaustionInfo.reason : (!costRewardOk ? `TP1 +${tp1Pct}% fee R:R se chhota hai` : `RSI ${rsi.toFixed(0)} • SL -${slPct}% • TP1 +${tp1Pct}% • TP2 +${tp2Pct}%`),
             pass: r7
           }
         ];
@@ -3865,7 +4085,7 @@
         const avgRange = closedBars.slice(-20).reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / Math.max(1, closedBars.slice(-20).length);
         const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low, prev.high - prev.low);
         const moveRatio = latestRange / Math.max(avgRange, liveBar.close * 0.0003);
-        const hasRealMovement = moveRatio >= (isAPlus ? 0.68 : 0.65);
+        const hasRealMovement = moveRatio >= (isAPlus ? 0.72 : 0.78);
 
         // SL Hunting Detection (Only genuine deep trap wicks / failed S/R sweeps — never false-block clean holds)
         const sweptSwingHigh = curr.high > swingHigh * 1.0008 && curr.close < swingHigh && upperWickRatio > 0.50;
@@ -3983,9 +4203,10 @@
         // === MODE-SPECIFIC CALIBRATION ===
         // Mode 1 A+ [6/7]: ATR Margin 0.30 + 1.5x Vol + Anti-Spike Wait + Retest-Hold Entry + S/R Exhaustion
         // Mode 2 SMC [5/7]: S/R Touch Strength + ATR Margin 0.20 (no 1.5x hard-block, no spike block)
-        const minVolNeeded = isAPlus ? 1.50 : 0.95;
+        const minVolNeeded = isAPlus ? (isReversalConfirmed ? 1.30 : 1.50) : 1.15;
 
-        const entryType = isRetestEntry ? "RETEST_HOLD" : "BREAKOUT";
+        const entryType = isReversalConfirmed ? "REVERSAL" : (isRetestEntry ? "RETEST_HOLD" : "BREAKOUT");
+        const regimeChopBlocked = !isReversalConfirmed && mb.regime && (mb.regime.includes("CHOP") || (!isAPlus && mb.regime.includes("TRAP")));
 
         // === 100-TRADE PATTERN GATE (A+ MODE ONLY: ALLOW PERFECT PROFIT SITUATIONS, BLOCK LOSS SITUATIONS) ===
         const p100 = aiPol.pattern100 || null;
@@ -4019,35 +4240,38 @@
 
         const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
         const effectiveSniperScore = Math.min(100, sniperScore + smcPriorityBoost);
-        const aPlusConfirmOk = (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
+        const aPlusConfirmOk = isReversalConfirmed || (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
 
         const highProfitQuality = isAPlus
-          ? (srRoomClear && !isOverextended && aPlusConfirmOk && strictVwapCross && (mtf1hAligned || mtf15Aligned || oiCvdAligned))
-          : (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc);
+          ? (srRoomClear && !isOverextended && !exhaustionBlocked && costRewardOk && aPlusConfirmOk && (isReversalConfirmed || strictVwapCross) && (mtf1hAligned || mtf15Aligned || oiCvdAligned || isReversalConfirmed))
+          : (costRewardOk && !exhaustionBlocked && !regimeChopBlocked && (isReversalConfirmed || (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc)));
 
         const techSetupReady = (
           !effectiveLossDnaBlock &&
-          effectiveSniperScore >= minSniperReq &&
+          !exhaustionBlocked &&
+          !regimeChopBlocked &&
+          costRewardOk &&
+          (isReversalConfirmed || effectiveSniperScore >= minSniperReq) &&
           score >= modeStrictness &&
-          winProb >= effMinWinProb &&
-          holdsFollowThrough &&
-          !fakeBreakoutDetected &&
-          !slHuntingActive &&
-          !spikeWaitForRetest &&
-          closeMarginOk &&
+          (isReversalConfirmed || winProb >= effMinWinProb) &&
+          (isReversalConfirmed || holdsFollowThrough) &&
+          (isReversalConfirmed || !fakeBreakoutDetected) &&
+          (isReversalConfirmed || !slHuntingActive) &&
+          (isReversalConfirmed || !spikeWaitForRetest) &&
+          (isReversalConfirmed || closeMarginOk) &&
           srRoomClear &&
           !blockedByZone &&
-          !isOverextended &&
-          vwapAligned &&
-          macroAligned &&
-          (isAPlus ? aPlusConfirmOk : (currCleanBreakoutClose && closeMarginInfo.passedSmc))
+          (isReversalConfirmed || !isOverextended) &&
+          (isReversalConfirmed || vwapAligned) &&
+          (isReversalConfirmed || macroAligned) &&
+          (isAPlus ? aPlusConfirmOk : (isReversalConfirmed || (currCleanBreakoutClose && closeMarginInfo.passedSmc)))
         );
 
         const isConfirmed = (
           highProfitQuality &&
           techSetupReady &&
           hasRealMovement &&
-          strictVwapCross
+          (isReversalConfirmed || strictVwapCross)
         );
 
         const isShadowSetup = !isConfirmed && techSetupReady;
@@ -4100,6 +4324,12 @@
           resInfo,
           supInfo,
           entryType,
+          reversalInfo,
+          exhaustionInfo,
+          exhaustionBlocked,
+          costRewardOk,
+          regimeChopBlocked,
+          liveBarTime: Number(liveBar.time || 0),
           retestInfo,
           spikeWaitForRetest,
           currRangeRatio: Number(currRangeRatio.toFixed(2)),
@@ -4249,19 +4479,29 @@
       }
 
       function tryTriggerEntrySignal(an) {
-        // ZERO-OVERLAP GUARD (Per Mode + Per Coin): Same mode won't double-open on the same coin,
-        // while A+ (Mode 1), SMC (Mode 2), and Fixed 24x7 (Mode 3) can each fire independently!
+        // ZERO-OVERLAP GUARD (Per Mode + Per Coin): Same mode won't double-open on the same coin
         const hasActiveSamePair = state.history.some(
           t => t.status === "ACTIVE" && t.pairId === an.pairId && Number(t.modeStrictness || 6) === Number(an.modeStrictness || 6)
         );
         if (hasActiveSamePair) return;
+
+        // CORRELATED CRYPTO-BASKET GUARD: BTC/ETH/SOL move together — cap same-direction exposure
+        if (CRYPTO_BASKET.includes(an.pairId)) {
+          const exp = getBasketExposure();
+          const mId = Number(an.modeStrictness || 6);
+          const dir = (an.direction || "LONG").toUpperCase();
+          const modeSameDir = (exp.byMode[mId] && exp.byMode[mId][dir]) || 0;
+          const totalSameDir = dir === "LONG" ? exp.totalLong : exp.totalShort;
+          if (modeSameDir >= 1) return; // Max 1 crypto coin per direction per mode
+          if (totalSameDir >= 2) return; // Max 2 correlated crypto trades in same direction globally
+        }
 
         const cKey = `M${an.modeStrictness}_${an.pairId}_${an.timeframe}_${an.direction}_${an.candleTime}`;
         if (state.alertedCandles[cKey]) return;
 
         const cdKey = `M${an.modeStrictness}_${an.pairId}_${an.direction}`;
         const lastTs = state.cooldowns[cdKey] || 0;
-        const cdMins = Number((state.aiPolicy && state.aiPolicy.revengeCooldownMins) || 15);
+        const cdMins = Number((state.aiPolicy && state.aiPolicy.revengeCooldownMins) || 20);
         const cooldownMs = cdMins * 60 * 1000;
         if (Date.now() - lastTs < cooldownMs) return;
 
@@ -4357,6 +4597,11 @@
           isLnyOverlap: Boolean(an.isLnyOverlap),
           marketRegime: an.marketRegime || "BALANCED",
           entryType: an.entryType || "BREAKOUT",
+          entryBarTime: Number(an.liveBarTime || Date.now()),
+          liveHighSinceEntry: Number(an.entry || 0),
+          liveLowSinceEntry: Number(an.entry || 0),
+          reversalStage: (an.reversalInfo && an.reversalInfo.stage) ? an.reversalInfo.stage : "NONE",
+          reversalLevel: (an.reversalInfo && an.reversalInfo.sweepLevel) ? an.reversalInfo.sweepLevel : null,
           brokenLevel: (an.retestInfo && an.retestInfo.brokenLevel) ? an.retestInfo.brokenLevel : null,
           srResTag: (an.resInfo && an.resInfo.shortTag) ? an.resInfo.shortTag : "",
           srSupTag: (an.supInfo && an.supInfo.shortTag) ? an.supInfo.shortTag : "",
@@ -4406,14 +4651,27 @@
           // Bad-tick / glitch guard (>8% sudden jump in a single candle is rejected)
           if (Math.abs(latestBar.close - prevBar.close) / prevBar.close > 0.08) return null;
 
-          // Ensure candle is from AFTER trade opened (so past wicks before entry never close a new trade)
-          const candleEndMs = Number(latestBar.time || 0) + tfMs;
-          if (candleEndMs < Number(tr.timestamp || 0)) return null;
+          const barStartMs = Number(latestBar.time || 0);
+          const openedAt = Number(tr.timestamp || 0);
+          // Ignore candles that closed entirely before trade opened
+          if ((barStartMs + tfMs) <= openedAt) return null;
+
+          // CRITICAL PRE-ENTRY WICK FIX:
+          // If the running candle started BEFORE trade opened, NEVER use its full high/low
+          // (could include pre-entry wicks). Track live ticks strictly from close price!
+          const isPostEntryCandle = barStartMs >= openedAt;
+          const prevHi = Number(tr.liveHighSinceEntry || tr.entry);
+          const prevLo = Number(tr.liveLowSinceEntry || tr.entry);
+          const tickHi = isPostEntryCandle ? Math.max(latestBar.high, latestBar.close) : latestBar.close;
+          const tickLo = isPostEntryCandle ? Math.min(latestBar.low, latestBar.close) : latestBar.close;
+
+          tr.liveHighSinceEntry = Math.max(prevHi, tickHi);
+          tr.liveLowSinceEntry = Math.min(prevLo, tickLo);
 
           return {
             close: latestBar.close,
-            high: latestBar.high,
-            low: latestBar.low
+            high: tr.liveHighSinceEntry,
+            low: tr.liveLowSinceEntry
           };
         }
 
@@ -4543,12 +4801,15 @@
           if (!Array.isArray(md.candles) || md.candles.length === 0) return;
 
           const openedAt = Number(tr.timestamp || 0);
-          const relevantCandles = md.candles.filter(c => Number(c.time || 0) >= openedAt - 300000);
+          const curTfMs = tfSeconds(state.timeframe) * 1000;
+          // STRICT POST-ENTRY FIX: Never inspect candles that started before trade opened!
+          const relevantCandles = md.candles.filter(c => Number(c.time || 0) >= openedAt);
           if (!relevantCandles.length) return;
 
           const isLong = tr.direction === "LONG";
           let hitKind = null;
           let hitPriceVal = null;
+          let hitCandleCloseMs = Date.now();
 
           for (let i = 0; i < relevantCandles.length; i++) {
             const c = relevantCandles[i];
@@ -4560,33 +4821,39 @@
             const hitTp2 = isLong ? c.high >= tr.target2 : c.low <= tr.target2;
             const hitTp1 = isLong ? c.high >= tr.target1 : c.low <= tr.target1;
             const hitSl = isLong ? c.low <= tr.stopLoss : c.high >= tr.stopLoss;
+            const cCloseTs = Math.min(Date.now(), Number(c.time || 0) + curTfMs);
 
-            // Conservative order when both TP and SL are inside a missed candle: check SL first unless TP1 already reached
-            if (hitTp2) {
-              hitKind = "TP2_HIT";
-              hitPriceVal = Number(tr.target2);
-              break;
-            }
+            // Conservative SL-first order when SL and TP occur in the same missed candle
             if (hitSl && !tr.tp1Reached) {
               hitKind = "SL_HIT";
               hitPriceVal = Number(tr.stopLoss);
+              hitCandleCloseMs = cCloseTs;
+              break;
+            }
+            if (hitTp2) {
+              hitKind = "TP2_HIT";
+              hitPriceVal = Number(tr.target2);
+              hitCandleCloseMs = cCloseTs;
               break;
             }
             if (hitTp1 && !tr.tp1Reached) {
               hitKind = "TP1_HIT";
               hitPriceVal = Number(tr.target1);
+              hitCandleCloseMs = cCloseTs;
               break;
             }
             if (hitSl) {
               hitKind = "SL_HIT";
               hitPriceVal = Number(tr.stopLoss);
+              hitCandleCloseMs = cCloseTs;
               break;
             }
           }
 
           if (hitKind) {
             caughtCount++;
-            tr.hitTime = Date.now();
+            tr.hitTime = hitCandleCloseMs;
+            tr.isCatchup = true;
             tr.hitPrice = hitPriceVal;
             if (hitKind === "TP2_HIT") {
               tr.tp1Reached = true;
@@ -4612,7 +4879,8 @@
           savePermanentVault();
           runSelfImprovingAnalyzer(false);
           renderAll();
-          playChime("win");
+          const hadWin = caughtSummaries.some(x => x.includes("TP1") || x.includes("TP2"));
+          playChime(hadWin ? "win" : "loss");
           showToast(`🔄 Auto-Catchup (${reasonLabel}): ${caughtSummaries.join(" • ")}`);
           sendSystemNotification(
             `🔄 Auto-Catchup (${caughtCount} Trade Closed)`,
@@ -4830,7 +5098,29 @@
         const rsBadge = document.getElementById("rsBannerBadge");
         const rsDetail = document.getElementById("rsBannerDetail");
         if (rsBanner && rsTitle && rsBadge && rsDetail) {
-          if (an.retestInfo && an.retestInfo.isRetestEntry && state.strictness === 6) {
+          if (an.reversalInfo && an.reversalInfo.stage === "REVERSAL_CONFIRMED" && state.strictness !== 3) {
+            rsBanner.classList.remove("hidden");
+            rsBanner.style.borderColor = "rgba(192,132,252,0.68)";
+            rsBanner.style.background = "linear-gradient(135deg, rgba(192,132,252,0.22), rgba(56,189,248,0.12))";
+            rsTitle.textContent = "🔄 4-STEP TREND REVERSAL CONFIRMED";
+            rsTitle.style.color = "#e9d5ff";
+            rsBadge.className = "badge mono";
+            rsBadge.style.background = "#9333ea";
+            rsBadge.style.color = "#fff";
+            rsBadge.textContent = an.reversalInfo.shortTag || "REV 4/4";
+            rsDetail.textContent = an.reversalInfo.reason;
+          } else if (an.reversalInfo && an.reversalInfo.stage === "SWEEP_WATCH" && state.strictness !== 3) {
+            rsBanner.classList.remove("hidden");
+            rsBanner.style.borderColor = "rgba(192,132,252,0.46)";
+            rsBanner.style.background = "rgba(192,132,252,0.09)";
+            rsTitle.textContent = "👀 REVERSAL SWEEP WATCH";
+            rsTitle.style.color = "#d8b4fe";
+            rsBadge.className = "badge b-gray mono";
+            rsBadge.style.background = "rgba(192,132,252,0.20)";
+            rsBadge.style.color = "#e9d5ff";
+            rsBadge.textContent = an.reversalInfo.shortTag || "REV 2/4";
+            rsDetail.textContent = an.reversalInfo.reason;
+          } else if (an.retestInfo && an.retestInfo.isRetestEntry && state.strictness === 6) {
             rsBanner.classList.remove("hidden");
             rsBanner.style.borderColor = "rgba(16,185,129,0.62)";
             rsBanner.style.background = "linear-gradient(135deg, rgba(16,185,129,0.20), rgba(56,189,248,0.10))";
@@ -4866,12 +5156,13 @@
         const banner = document.getElementById("directionBanner");
         if (an.isConfirmed) {
           const isRet = an.entryType === "RETEST_HOLD";
+          const isRev = an.entryType === "REVERSAL";
           if (an.isLong) {
             banner.className = "verdict-box buy";
             banner.innerHTML = `
               <div>
-                <div class="v-title">${isRet ? "▲ 🎯 A+ RETEST BUY / LONG" : "▲ CONFIRMED BUY / LONG"} (${an.winProb}% Win)</div>
-                <div class="v-sub">${isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Green (Buy) lagayein"}</div>
+                <div class="v-title">${isRev ? "▲ 🔄 REVERSAL BUY / LONG" : (isRet ? "▲ 🎯 A+ RETEST BUY / LONG" : "▲ CONFIRMED BUY / LONG")} (${an.winProb}% Win)</div>
+                <div class="v-sub">${isRev ? `${an.reversalInfo.reason} • Safe SL (${an.slAtrBuffer}× ATR)` : (isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Green (Buy) lagayein")}</div>
               </div>
               <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${an.score}/7</span>
             `;
@@ -4879,8 +5170,8 @@
             banner.className = "verdict-box sell";
             banner.innerHTML = `
               <div>
-                <div class="v-title">${isRet ? "▼ 🎯 A+ RETEST SELL / SHORT" : "▼ CONFIRMED SELL / SHORT"} (${an.winProb}% Win)</div>
-                <div class="v-sub">${isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Red (Sell) lagayein"}</div>
+                <div class="v-title">${isRev ? "▼ 🔄 REVERSAL SELL / SHORT" : (isRet ? "▼ 🎯 A+ RETEST SELL / SHORT" : "▼ CONFIRMED SELL / SHORT")} (${an.winProb}% Win)</div>
+                <div class="v-sub">${isRev ? `${an.reversalInfo.reason} • Safe SL (${an.slAtrBuffer}× ATR)` : (isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Red (Sell) lagayein")}</div>
               </div>
               <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${an.score}/7</span>
             `;
@@ -4890,7 +5181,13 @@
           const scheduleTxt = "Trade Time: Europe (1:00 PM–6:30 PM IST) & US Session (6:30 PM–11:30 PM IST)";
           const reason = an.lossDnaBlockedReason
             ? `🛡️ ${an.lossDnaBlockedReason} (Loss-prone setup auto-blocked)`
-            : an.fakeBreakoutDetected
+            : an.exhaustionBlocked
+              ? `🛑 Exhaustion Anti-Chase: ${an.exhaustionInfo.reason}`
+              : an.regimeChopBlocked
+                ? `⏸️ Chop / Trap Regime Filter: Market sideways/trap mein hai — breakout chase roka gaya (Sirf clean Reversal ya Trend allowed)`
+                : (an.costRewardOk === false)
+                  ? `💸 Fee-to-Reward Block: TP1 (+${an.tp1Pct}%) trading costs/R:R ke mukable chhota hai`
+                  : an.fakeBreakoutDetected
               ? `🚫 Fake Breakout (${an.fakeBreakoutTag || "TRAP"}): ${an.fakeBreakoutReason}`
             : an.spikeWaitForRetest
               ? `⏳ SPIKE — WAIT FOR RETEST: Candle range (${an.currRangeRatio}x avg) bahut badi hai — FOMO chase se bachne ke liye pullback/retest hold ka wait`
@@ -5121,6 +5418,34 @@
           mtfEl.textContent = `1H: ${t1h} • 15M: ${t15} • 5M: ${t5}${lnyTag}`;
         }
 
+        // Update Research Guard Strip (4-Step Reversal + Basket & Fee Guard)
+        const revValEl = document.getElementById("revStatusVal");
+        const revSubEl = document.getElementById("revStatusSub");
+        const bskValEl = document.getElementById("basketStatusVal");
+        const bskSubEl = document.getElementById("basketStatusSub");
+        if (revValEl && revSubEl) {
+          const ri = an.reversalInfo;
+          if (ri && ri.stage === "REVERSAL_CONFIRMED") {
+            revValEl.textContent = `${ri.direction} REV (4/4)`;
+            revValEl.className = "t-green";
+            revSubEl.textContent = `Sweep $${fmt(ri.sweepLevel, pair.decimals)} • ${ri.wickPct}% wick`;
+          } else if (ri && ri.stage === "SWEEP_WATCH") {
+            revValEl.textContent = `${ri.direction} WATCH (${ri.stepsPassed}/4)`;
+            revValEl.className = "t-amber";
+            revSubEl.textContent = `Sweep $${fmt(ri.sweepLevel, pair.decimals)} • EMA/VWAP wait`;
+          } else {
+            revValEl.textContent = "NONE (0/4)";
+            revValEl.className = "";
+            revSubEl.textContent = an.exhaustionBlocked ? "Exhaustion detected (no chase)" : "Monitoring sweep + reclaim";
+          }
+        }
+        if (bskValEl && bskSubEl) {
+          const exp = getBasketExposure();
+          bskValEl.textContent = `${exp.totalLong}L / ${exp.totalShort}S (Max 2)`;
+          bskValEl.className = (exp.totalLong >= 2 || exp.totalShort >= 2) ? "t-amber" : "t-green";
+          bskSubEl.textContent = `Min SL ${(getMinSlPct(pair.id)*100).toFixed(2)}% • TP1 ≥${(ROUND_TRIP_COST_PCT*MIN_TP1_COST_MULT).toFixed(2)}%`;
+        }
+
         const panelEl = document.getElementById("confirmedTradePanel");
         const waitBoxEl = document.getElementById("unconfirmedWaitBox");
 
@@ -5170,7 +5495,7 @@
         const mBadgeCls = mStrictNum >= 6 ? "b-amber" : (mStrictNum === 5 ? "b-sky" : "b-gray");
         const mBadgeStyle = mStrictNum <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;";
         const mShortTxt = tr.modeShort || (mStrictNum >= 6 ? "A+ 6/7" : (mStrictNum === 5 ? "SMC 5/7" : "FIXED 24×7"));
-        const retestTag = tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : "";
+        const retestTag = tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "");
         const srcTag = `<span class="badge ${mBadgeCls} mono" style="${mBadgeStyle}">${mShortTxt}</span>` + retestTag + ((tr.source || "SYSTEM") === "SYSTEM"
           ? ``
           : `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">MANUAL</span>`);
@@ -5249,7 +5574,7 @@
                 <span class="mono" style="font-size:10px; color:var(--muted);">(${tr.timeframe})</span>
               </div>
               <div style="display:flex; align-items:center; gap:5px;">
-                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : ""}
+                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "")}
                 ${statusBadge}
                 <button class="btn" style="padding:2px 6px; font-size:10px; color:#fda4af;" onclick="deleteSingleTrade('${tr.id}')">×</button>
               </div>
@@ -5460,8 +5785,8 @@
           bonusWinProb: 0,
           bonusVolRatio: 0,
           bonusSrAtr: 0,
-          emaStretchCap: 3.0,
-          revengeCooldownMins: 15,
+          emaStretchCap: 2.20,
+          revengeCooldownMins: 20,
           blockedSessions: [],
           blockedDirections: [],
           lossDnaBlacklist: [],
@@ -5531,8 +5856,8 @@
             smStrip.style.background = "rgba(245,158,11,0.20)";
             smStrip.style.borderColor = "rgba(245,158,11,0.65)";
             smStrip.style.color = "#fcd34d";
-            smModeName.textContent = tr.entryType === "RETEST_HOLD" ? "🎯 A+ RETEST ENTRY" : "🏆 MODE 1: A+ HIGH-WIN";
-            smConfTag.textContent = tr.entryType === "RETEST_HOLD" ? "RETEST HOLD • 1.5x BRK" : "1.5x VOL • ATR MARGIN";
+            smModeName.textContent = tr.entryType === "REVERSAL" ? "🔄 A+ REVERSAL ENTRY" : (tr.entryType === "RETEST_HOLD" ? "🎯 A+ RETEST ENTRY" : "🏆 MODE 1: A+ HIGH-WIN");
+            smConfTag.textContent = tr.entryType === "REVERSAL" ? "4-STEP REV • SWEEP+SHIFT" : (tr.entryType === "RETEST_HOLD" ? "RETEST HOLD • 1.5x BRK" : "1.5x VOL • ATR MARGIN");
             if (smModeSub) smModeSub.textContent = tr.entryType === "RETEST_HOLD"
               ? `Broken Level Retest Hold • Retest-Safe SL (${tr.slAtrBuffer || 0.55}× ATR)`
               : `ATR Close-Margin + Anti-Spike + Retest-Safe SL (${tr.slAtrBuffer || 0.55}× ATR)`;
@@ -5540,8 +5865,8 @@
             smStrip.style.background = "rgba(56,189,248,0.20)";
             smStrip.style.borderColor = "rgba(56,189,248,0.65)";
             smStrip.style.color = "#7dd3fc";
-            smModeName.textContent = "⚡ MODE 2: BALANCED SMC";
-            smConfTag.textContent = "S/R TOUCH • 0.20× ATR";
+            smModeName.textContent = tr.entryType === "REVERSAL" ? "🔄 SMC REVERSAL ENTRY" : "⚡ MODE 2: BALANCED SMC";
+            smConfTag.textContent = tr.entryType === "REVERSAL" ? "4-STEP REV • SWEEP+SHIFT" : "S/R TOUCH • 0.20× ATR";
             if (smModeSub) smModeSub.textContent = `S/R Strength + 0.20× ATR Close Margin + Retest-Safe SL (${tr.slAtrBuffer || 0.45}× ATR)`;
           } else {
             smStrip.style.background = "rgba(192,132,252,0.22)";
@@ -5945,6 +6270,12 @@
                 : `WAIT RETEST $${fmt(an.retestInfo.brokenLevel, pair.decimals)} (${an.retestInfo.brkVolRatio}x)`;
               const lY = placeY(rtY - 3, usedLeftYs, 13, 12, plotH - 6);
               drawHorizontalTag(ctx, plotW, axisW, rtY, rtLbl, "rgba(56,189,248,0.85)", "#7dd3fc", false, null, lY, null);
+            }
+            if (an.reversalInfo && an.reversalInfo.active && an.reversalInfo.sweepLevel >= minP && an.reversalInfo.sweepLevel <= maxP && state.strictness !== 3) {
+              const rvY = toY(an.reversalInfo.sweepLevel);
+              const rvLbl = `${an.reversalInfo.stage === "REVERSAL_CONFIRMED" ? "REV SHIFT" : "SWEEP"} $${fmt(an.reversalInfo.sweepLevel, pair.decimals)} (${an.reversalInfo.wickPct}%w)`;
+              const lY = placeY(rvY - 3, usedLeftYs, 13, 12, plotH - 6);
+              drawHorizontalTag(ctx, plotW, axisW, rvY, rvLbl, "rgba(192,132,252,0.9)", "#e9d5ff", false, null, lY, null);
             }
           }
 
