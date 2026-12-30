@@ -57,6 +57,71 @@
       gap: 10px;
     }
 
+    .desk-grid, .desk-left, .desk-right {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    input.reset-inp {
+      width: 100%;
+      background: #070a0f;
+      border: 1.5px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      margin: 10px 0;
+      outline: none;
+    }
+    input.reset-inp:focus {
+      border-color: var(--red);
+    }
+
+    /* Responsive PC / Laptop 2-Column Trading Desk (Zero-Lag Pure CSS) */
+    @media (min-width: 900px) {
+      .app-wrap {
+        max-width: 1260px;
+        padding: 14px 18px 48px 18px;
+        gap: 12px;
+      }
+      .desk-grid {
+        display: grid;
+        grid-template-columns: minmax(470px, 1.18fr) minmax(380px, 1fr);
+        gap: 14px;
+        align-items: start;
+      }
+      .desk-left {
+        position: sticky;
+        top: 12px;
+      }
+      .chart-stage {
+        height: 360px;
+      }
+      .coin-price {
+        font-size: 17px;
+      }
+    }
+
+    @media (min-width: 1220px) {
+      .app-wrap {
+        max-width: 1380px;
+      }
+      .desk-grid {
+        grid-template-columns: minmax(560px, 1.25fr) minmax(420px, 1fr);
+        gap: 16px;
+      }
+      .coin-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .chart-stage {
+        height: 415px;
+      }
+    }
+
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -720,10 +785,12 @@
           </svg>
         </div>
         <div style="min-width:0;">
-          <div class="brand-name">Institutional Benchmark Desk</div>
-          <div class="live-meta mono">
+          <div class="brand-name">Institutional Benchmark Desk <span class="badge b-gray mono" style="padding:1px 5px; font-size:8.5px; vertical-align:middle;">v12</span></div>
+          <div class="live-meta mono" style="flex-wrap:wrap;">
             <span id="feedDot" class="pulse-dot"></span>
-            <span id="feedStatusTxt" class="t-green" style="font-weight:700;">Live Binance</span>
+            <span id="feedStatusTxt" class="t-amber" style="font-weight:700;">SYNCING FEED</span>
+            <span>•</span>
+            <span style="color:#94a3b8;">Shark / Delta Ref</span>
             <span>•</span>
             <span id="istClock">--:--:-- IST</span>
           </div>
@@ -731,6 +798,9 @@
       </div>
       <span id="activePageBadge" class="badge b-amber mono">A+ 6/7 PAGE</span>
     </header>
+
+    <div class="desk-grid">
+      <div class="desk-left">
     <!-- 3. 4-COIN SELECTOR CARDS -->
     <section id="pairGrid" class="coin-grid"></section>
 
@@ -792,7 +862,9 @@
         <div id="candleProgressFill" class="cc-fill"></div>
       </div>
     </section>
+      </div><!-- /.desk-left -->
 
+      <div class="desk-right">
     <!-- 5. NAVIGATION BAR (SCANNER | ACTIVE TRADES | CLOSED TRADES | VAULT) -->
     <nav class="main-nav">
       <button id="tabScanner" class="nav-item active" onclick="switchTab('scanner')">⚡ Setup</button>
@@ -826,16 +898,19 @@
 
         <!-- Compact Live AI Market & Trade Behaviour Strip -->
         <div id="setupAiStrip" class="soft-box" style="margin-bottom:8px; border-color:rgba(56,189,248,0.34); background:rgba(56,189,248,0.06); padding:8px 10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:5px; flex-wrap:wrap;">
             <span style="font-size:10.5px; font-weight:900; color:#7dd3fc;">🧠 AI MARKET + TRADE BEHAVIOUR</span>
-            <span id="setupAiRegimeBadge" class="badge b-sky mono">SCANNING</span>
+            <div style="display:flex; gap:4px; align-items:center;">
+              <span id="setupDriftBadge" class="badge b-gray mono" style="font-size:9px;">DRIFT: --</span>
+              <span id="setupAiRegimeBadge" class="badge b-sky mono">SCANNING</span>
+            </div>
           </div>
           <div id="setupAiImportant" style="font-size:11px; color:#e2e8f0; margin-top:3px; line-height:1.35;">Market aur trade behaviour analyze ho raha hai...</div>
           <div id="setupAiAnalyzedCount" class="mono" style="font-size:10.5px; color:#6ee7b7; font-weight:800; margin-top:3px;">📊 Background Analyzed: 0 Trades (0 Live • 0 Shadow) • 0 Scans</div>
           <div id="setupAiLastChange" class="mono" style="font-size:10px; color:#fcd34d; margin-top:2px;">Latest Improvement: Baseline Active</div>
         </div>
 
-        <!-- Live Binance Futures Microstructure & MTF Sniper Strip -->
+        <!-- Live Futures Microstructure & MTF Sniper Strip (Reference Feed) -->
         <div class="soft-box mono" style="margin-bottom:8px; border-color:rgba(192,132,252,0.36); background:rgba(192,132,252,0.06); padding:8px 10px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
             <span style="font-size:10px; font-weight:900; color:#d8b4fe;">🏛️ FUTURES MICROSTRUCTURE &amp; MTF</span>
@@ -1059,6 +1134,40 @@
           </div>
         </div>
 
+        <!-- Reality Analytics Strip (Fee-Adjusted Expectancy, Profit Factor, Max DD, Drift Advisory) -->
+        <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
+          <div class="stat-tile" style="padding:7px 8px;">
+            <div style="font-size:8.5px; color:var(--dim); font-weight:800;">EXPECTANCY</div>
+            <div id="statExpectancy" style="font-size:12px; font-weight:900; color:#fff; margin-top:2px;">0.00%</div>
+          </div>
+          <div class="stat-tile" style="padding:7px 8px;">
+            <div style="font-size:8.5px; color:var(--dim); font-weight:800;">PROFIT FACTOR</div>
+            <div id="statProfitFactor" style="font-size:12px; font-weight:900; color:#7dd3fc; margin-top:2px;">0.00</div>
+          </div>
+          <div class="stat-tile" style="padding:7px 8px;">
+            <div style="font-size:8.5px; color:var(--dim); font-weight:800;">MAX DD</div>
+            <div id="statMaxDd" style="font-size:12px; font-weight:900; color:#fda4af; margin-top:2px;">0.00%</div>
+          </div>
+          <div class="stat-tile" style="padding:7px 8px;">
+            <div style="font-size:8.5px; color:var(--dim); font-weight:800;">LIVE SHARE</div>
+            <div id="statLiveShare" style="font-size:12px; font-weight:900; color:#fcd34d; margin-top:2px;">0%L</div>
+          </div>
+        </div>
+
+        <!-- Quick Fee-Adjusted Historical Candle Backtest Box -->
+        <div class="soft-box" style="margin-bottom:10px; border-color:rgba(192,132,252,0.38); background:rgba(192,132,252,0.06);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <div>
+              <div style="font-size:12px; font-weight:900; color:#d8b4fe;">🧪 Historical Candle Backtest (-0.12% Fee)</div>
+              <div style="font-size:10px; color:var(--muted);">No-lookahead test on loaded live candles for active coin &amp; mode</div>
+            </div>
+            <button class="btn mono" style="padding:5px 9px; font-size:10px; background:rgba(192,132,252,0.22); border-color:rgba(192,132,252,0.5); color:#f3e8ff;" onclick="runQuickCandleBacktest()">▶ Run Backtest</button>
+          </div>
+          <div id="backtestResultBox" class="mono" style="font-size:10px; color:#cbd5e1; margin-top:6px; background:rgba(0,0,0,0.32); padding:7px; border-radius:8px; line-height:1.45;">
+            Tap 'Run Backtest' to test current strategy rules candle-by-candle on loaded historical data.
+          </div>
+        </div>
+
         <!-- Self-Improving Market + Trade Behaviour P&L Engine Card -->
         <div id="aiLearnerCard" class="soft-box" style="margin-bottom:10px; border-color:rgba(56,189,248,0.42); background:rgba(56,189,248,0.06);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
@@ -1066,7 +1175,8 @@
               <div style="font-size:12.5px; font-weight:900; color:#7dd3fc;">🧠 Market + Trade Behaviour AI (P&amp;L Based)</div>
               <div id="aiLearnerStatus" style="font-size:10.5px; color:var(--muted);">Market mood + Profit/Loss data dono se khud ko improve karta hai</div>
             </div>
-            <div style="display:flex; gap:4px; align-items:center;">
+            <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+              <span id="vaultDriftBadge" class="badge b-gray mono" style="font-size:9px;">DRIFT: --</span>
               <span id="aiLearnerBadge" class="badge b-sky mono">CONTINUOUS</span>
             </div>
           </div>
@@ -1137,6 +1247,8 @@
         <div id="historyList"></div>
       </div>
     </section>
+      </div><!-- /.desk-right -->
+    </div><!-- /.desk-grid -->
 
   </div>
 
@@ -1155,7 +1267,7 @@
           <span id="smModeName">🏆 MODE 1: A+ HIGH-WIN</span>
           <span id="smConfirmTag" class="mono" style="font-size:9.5px; padding:2px 6px; border-radius:6px; background:rgba(0,0,0,0.35);">SELF-TUNING</span>
         </div>
-        <div id="smModeSub" class="mono" style="font-size:9.5px; opacity:0.9; font-weight:700;">80% Win-Rate Target • 5m Double Confirmation</div>
+        <div id="smModeSub" class="mono" style="font-size:9.5px; opacity:0.9; font-weight:700;">Closed-Candle Confirmed • Fee-Adjusted R:R</div>
       </div>
 
       <div id="smBanner" class="verdict-box buy"></div>
@@ -1298,11 +1410,29 @@
         <div style="font-size:14px; font-weight:800;">Backup &amp; Restore Trade Vault</div>
         <button class="btn" style="padding:4px 8px;" onclick="closeBackupModal()">✕</button>
       </div>
-      <p style="font-size:11px; color:var(--muted); margin-top:4px;">Full v11 Backup (Live + Shadow + Pyramid + AI Log). Old array backup bhi restore hota hai:</p>
+      <p style="font-size:11px; color:var(--muted); margin-top:4px;">Full v12 Backup (Live + Shadow + Pyramid + AI Log). Old array backup bhi restore hota hai:</p>
       <textarea id="backupTextarea" class="b-area mono" rows="5"></textarea>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button class="btn" style="background:var(--amber); color:#070a0f; border:none; padding:9px;" onclick="copyBackupText()">Copy Backup</button>
         <button class="btn" style="background:rgba(16,185,129,0.2); border-color:rgba(16,185,129,0.45); color:#6ee7b7; padding:9px;" onclick="restoreBackupText()">Restore Vault</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== INTENTIONAL TYPED RESET LOCK MODAL ==================== -->
+  <div id="resetConfirmModal" class="modal-bg hidden">
+    <div class="modal-card" style="border-color:rgba(244,63,94,0.58);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span class="badge b-red-solid mono" style="font-size:11px;">⚠️ PERMANENT DATA RESET LOCK</span>
+        <button class="btn" style="padding:4px 8px;" onclick="closeResetConfirmModal()">✕</button>
+      </div>
+      <p style="font-size:12px; color:#f1f5f9; margin-top:4px; line-height:1.45;">
+        Isse aapke saare <strong>Live Trades, Shadow Trades, Pyramid Blocks aur AI Logs</strong> hamesha ke liye delete ho jayenge. Galti se delete rokne ke liye neeche exact <strong class="t-red mono">RESET</strong> type karein:
+      </p>
+      <input id="resetConfirmInput" class="reset-inp mono" type="text" autocomplete="off" spellcheck="false" placeholder="Type RESET here..." oninput="onResetInputChange()" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button class="btn" style="padding:10px;" onclick="closeResetConfirmModal()">Cancel</button>
+        <button id="confirmResetExecBtn" class="btn" disabled style="padding:10px; background:#e11d48; color:#fff; border:none; opacity:0.4; cursor:not-allowed;" onclick="executeConfirmedReset()">Delete Permanently</button>
       </div>
     </div>
   </div>
@@ -1333,7 +1463,7 @@
       const MIN_TP1_COST_MULT = 5; // TP1 must be >= 5x round-trip cost (0.60% min)
       const CRYPTO_BASKET = ["BTCUSD", "ETHUSD", "SOLUSD"];
       function getMinSlPct(pairId) {
-        return pairId === "XAUTUSD" ? 0.0040 : 0.0055; // 0.40% Gold, 0.55% Crypto noise floor
+        return pairId === "XAUTUSD" ? 0.0055 : 0.0065; // v12 Noise-safe floor: 0.55% Gold, 0.65% Crypto
       }
 
       // Bg Alert, Pop-up, and Sound are ALWAYS ON by default (no screen clutter buttons)
@@ -1385,6 +1515,8 @@
         alertedFakeBreakouts: {},
         ws: null,
         isLiveFeed: false,
+        feedMode: "SIMULATION", // LIVE_FUTURES | LIVE_SPOT | SIMULATION
+        wakeGuardUntil: Date.now() + 18000,
         currentCountdownText: "00:00",
         marketBehaviour: {
           regime: "SCANNING",
@@ -2970,18 +3102,22 @@
         const txt = document.getElementById("feedStatusTxt");
         if (connected) {
           state.isLiveFeed = true;
-          if (dot) dot.style.background = "#10b981";
+          const liveMds = PAIRS.map(p => state.market[p.id]).filter(m => m && m.isLive);
+          const hasFapi = liveMds.some(m => m.feedSource === "fapi");
+          state.feedMode = hasFapi ? "LIVE_FUTURES" : "LIVE_SPOT";
+          if (dot) dot.style.background = hasFapi ? "#10b981" : "#38bdf8";
           if (txt) {
-            txt.textContent = "Live Binance";
-            txt.className = "t-green";
+            txt.textContent = hasFapi ? "LIVE FUTURES" : "LIVE SPOT";
+            txt.className = hasFapi ? "t-green" : "t-sky";
           }
           startWebSocket(false);
         } else {
           state.isLiveFeed = false;
-          if (dot) dot.style.background = "#f59e0b";
+          state.feedMode = "SIMULATION";
+          if (dot) dot.style.background = "#f43f5e";
           if (txt) {
-            txt.textContent = "Sim Feed";
-            txt.className = "t-amber";
+            txt.textContent = "SIMULATION • No Auto-Trade";
+            txt.className = "t-red";
           }
         }
 
@@ -3005,6 +3141,9 @@
         md.isLive = true;
         md.timeframeSynced = true;
         state.isLiveFeed = true;
+        if (state.feedMode === "SIMULATION") {
+          state.feedMode = (md.feedSource === "spot") ? "LIVE_SPOT" : "LIVE_FUTURES";
+        }
         md.price = bar.close;
         md.lastLiveTickTs = Date.now();
         if (isWsTick) {
@@ -3319,8 +3458,70 @@
       }
 
       // Single source of truth for auto-trade execution & transparent UI status (NO silent blocks!)
+      function getBtcLeaderBias() {
+        const md = state.market["BTCUSD"];
+        if (!md || !Array.isArray(md.candles) || md.candles.length < 22) return "NEUTRAL";
+        const closed = md.candles.slice(0, -1);
+        const closes = closed.map(c => c.close);
+        const ema9 = calcEMA(closes, 9);
+        const ema20 = calcEMA(closes, 20);
+        const vwap = calcVWAP(closed);
+        const last = closed[closed.length - 1];
+        const e9 = ema9[ema9.length - 1];
+        const e20 = ema20[ema20.length - 1];
+        const vw = vwap[vwap.length - 1];
+        const activeBtc = state.history.find(t => t.status === "ACTIVE" && t.pairId === "BTCUSD");
+        if (activeBtc) return activeBtc.direction === "LONG" ? "BULL" : "BEAR";
+        if (last.close > vw * 1.0002 && e9 >= e20 * 0.9996) return "BULL";
+        if (last.close < vw * 0.9998 && e9 <= e20 * 1.0004) return "BEAR";
+        return "NEUTRAL";
+      }
+
       function getEntryGuardStatus(an) {
         if (!an || !an.isConfirmed) return { canExecute: false, code: "NOT_CONFIRMED", shortTag: "", reason: "" };
+        if (!state.isLiveFeed || state.feedMode === "SIMULATION") {
+          return {
+            canExecute: false,
+            code: "SIM_BLOCK",
+            shortTag: "🚫 SIM",
+            reason: "Simulation feed active hai — Real trade history mein auto-entry blocked"
+          };
+        }
+        const nowTs = Date.now();
+        if (nowTs < Number(state.wakeGuardUntil || 0)) {
+          const waitSec = Math.max(1, Math.ceil((state.wakeGuardUntil - nowTs) / 1000));
+          return {
+            canExecute: false,
+            code: "WAKE_GUARD",
+            shortTag: `🛡️ SYNC ${waitSec}s`,
+            reason: `Tab reopen / live sync settle ho raha hai (${waitSec}s) — stale burst entry blocked`
+          };
+        }
+
+        // Strict Fresh Candle-Close Gate: block mid-candle chasing (only execute in fresh close window)
+        const tfMs = tfSeconds(an.timeframe || state.timeframe) * 1000;
+        const closeWindowMs = Math.min(90000, Math.max(25000, Math.round(tfMs * 0.22)));
+        const liveStart = Number(an.liveBarTime || 0);
+        if (liveStart > 0) {
+          const barAgeMs = nowTs - liveStart;
+          if (barAgeMs > closeWindowMs) {
+            return {
+              canExecute: false,
+              code: "MID_CANDLE",
+              shortTag: "⏳ CLOSE WAIT",
+              reason: `Mid-candle entry blocked — ${an.timeframe} candle close hone ke baad hi confirmed entry hogi`
+            };
+          }
+        }
+        if (an.closedBarClose > 0 && an.atrVal > 0 && Math.abs(an.entry - an.closedBarClose) > an.atrVal * 0.45) {
+          return {
+            canExecute: false,
+            code: "DRIFT_BLOCK",
+            shortTag: "⏳ DRIFT",
+            reason: "Closed candle se live price zyada bhag gaya hai — chase entry blocked"
+          };
+        }
+
         const mId = Number(an.modeStrictness || 6);
         const dir = (an.direction || "LONG").toUpperCase();
 
@@ -3333,6 +3534,30 @@
             code: "ACTIVE_SAME",
             shortTag: "⚡ ACTIVE",
             reason: `Trade pehle se Active tab mein chal raha hai (${an.pairLabel} • ${an.modeShort})`
+          };
+        }
+
+        // Cross-Mode Duplicate Stacking Lock: 1 coin par ek saath 2-3 modes se duplicate loss rokna
+        const activeOtherMode = state.history.find(
+          t => t.status === "ACTIVE" && t.pairId === an.pairId && Number(t.modeStrictness || 6) !== mId
+        );
+        if (activeOtherMode) {
+          return {
+            canExecute: false,
+            code: "DUP_STACK",
+            shortTag: "🛡️ DUP LOCK",
+            reason: `${an.pairLabel} par ${activeOtherMode.modeShort || "doosra mode"} pehle se Active hai — duplicate stacking blocked`
+          };
+        }
+        const recentSameCoinAnyMode = state.history.find(
+          t => t.pairId === an.pairId && (t.direction || "").toUpperCase() === dir && (nowTs - Number(t.timestamp || 0)) < 900000
+        );
+        if (recentSameCoinAnyMode) {
+          return {
+            canExecute: false,
+            code: "DUP_STACK",
+            shortTag: "🛡️ DUP 15m",
+            reason: `${an.pairLabel} ${dir} abhi 15 min ke andar execute hua tha — cross-mode duplicate blocked`
           };
         }
 
@@ -3618,7 +3843,7 @@
         const recent8Low = Math.min(...closedBars.slice(-9, -1).map(c => c.low));
 
         const bullBreakoutClose = (curr.close > curr.open) &&
-          (bodyRatio >= 0.38) &&
+          (bodyRatio >= 0.42) &&
           (upperWickRatio <= 0.45) &&
           (
             curr.close > recent8High ||
@@ -3628,7 +3853,7 @@
           );
 
         const bearBreakoutClose = (curr.close < curr.open) &&
-          (bodyRatio >= 0.38) &&
+          (bodyRatio >= 0.42) &&
           (lowerWickRatio <= 0.45) &&
           (
             curr.close < recent8Low ||
@@ -3758,8 +3983,10 @@
         const avgRange = closedBars.slice(-20).reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / Math.max(1, closedBars.slice(-20).length);
         const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low);
         const moveRatio = latestRange / Math.max(avgRange, liveBar.close * 0.0003);
-        const hasRealMovement = moveRatio >= 0.78;
-        const isConfirmed = (hasRealMovement && !regimeChopBlocked && c1 && c2 && c3 && c4 && c5 && c6 && c7);
+        const btcBiasM3 = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias() : "NEUTRAL";
+        const btcConflictBlocked = (btcBiasM3 === "BULL" && !isLong) || (btcBiasM3 === "BEAR" && isLong);
+        const hasRealMovement = moveRatio >= 0.80;
+        const isConfirmed = (hasRealMovement && !regimeChopBlocked && !btcConflictBlocked && c1 && c2 && c3 && c4 && c5 && c6 && c7);
         const isShadowSetup = !isConfirmed && (c1 && c2 && c3 && c4);
 
         return {
@@ -3830,6 +4057,10 @@
           regimeChopBlocked,
           reversalInfo: detectTrendReversalSetup(closedBars, liveBar, atr, avgVol, cEma9, cVwap, support, resistance, md.futures, pair.id),
           liveBarTime: Number(liveBar.time || 0),
+          closedBarClose: Number(curr.close || 0),
+          atrVal: Number(atr || 0),
+          btcConflictBlocked,
+          btcLeaderBias: btcBiasM3,
           rsiSweetSpot: c6,
           rsiVal: rsi,
           vwapLevel: cVwap,
@@ -4356,7 +4587,7 @@
         const exhaustionBlocked = !isReversalConfirmed && exhaustionInfo.blocked;
 
         // 6. EXPLICIT BREAKOUT CANDLE CLOSE & FAKE BREAKOUT DETECTION (WITH EXACT KARAN)
-        const minBodyReq = 0.36;
+        const minBodyReq = isAPlus ? 0.42 : 0.40;
         const currCleanBreakoutClose = isLong
           ? (curr.close > curr.open && bodyRatio >= minBodyReq && curr.close >= cVwap * 0.9992 && upperWickRatio <= 0.48 && !(curr.high >= resistance && curr.close < resistance * 0.9992))
           : (curr.close < curr.open && bodyRatio >= minBodyReq && curr.close <= cVwap * 1.0008 && lowerWickRatio <= 0.48 && !(curr.low <= support && curr.close > support * 1.0008));
@@ -4376,10 +4607,10 @@
           ? (!isReversalCandle && curr.close >= prevMid && curr.close >= cVwap * 0.9992 && upperWickRatio <= 0.52)
           : (!isReversalCandle && curr.close <= prevMid && curr.close <= cVwap * 1.0008 && lowerWickRatio <= 0.52);
 
-        // Strong institutional single-bar A+ impulse (>=1.5x vol, >=0.30 ATR close margin, non-spike)
+        // Strong institutional single-bar A+ impulse (strict: >=1.75x vol, >=0.40 ATR margin, >=52% body, non-spike)
         const strongImpulseConfirm = isLong
-          ? (currCleanBreakoutClose && closeMarginInfo.passedAPlus && !spikeWaitForRetest && bodyRatio >= 0.46 && upperWickRatio <= 0.28 && maxVolRatio >= 1.50 && curr.close > prev.high)
-          : (currCleanBreakoutClose && closeMarginInfo.passedAPlus && !spikeWaitForRetest && bodyRatio >= 0.46 && lowerWickRatio <= 0.28 && maxVolRatio >= 1.50 && curr.close < prev.low);
+          ? (currCleanBreakoutClose && closeMarginAtr >= 0.40 && !spikeWaitForRetest && bodyRatio >= 0.52 && upperWickRatio <= 0.22 && maxVolRatio >= 1.75 && curr.close > prev.high)
+          : (currCleanBreakoutClose && closeMarginAtr >= 0.40 && !spikeWaitForRetest && bodyRatio >= 0.52 && lowerWickRatio <= 0.22 && maxVolRatio >= 1.75 && curr.close < prev.low);
 
         // A+ High-Win Confirmation State Machine (Retest Hold OR Double Confirm OR Clean 1.5x Non-Spike Impulse)
         let doubleConfirmState = "NONE";
@@ -4826,30 +5057,45 @@
 
         const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
         const effectiveSniperScore = Math.min(100, sniperScore + smcPriorityBoost);
-        const aPlusConfirmOk = isReversalConfirmed || (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
+        // BTC Market-Leader Alignment Filter (Alts won't fight clear BTC direction)
+        const btcLeaderBias = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias() : "NEUTRAL";
+        const btcConflictBlocked = !isReversalConfirmed && ((btcLeaderBias === "BULL" && !isLong) || (btcLeaderBias === "BEAR" && isLong));
+
+        // Reversal must STILL pass clean body close, no fakeout/SL-hunt, room, fees, and score floor (NO blind bypass!)
+        const revCleanHold = isReversalConfirmed &&
+          !fakeBreakoutDetected &&
+          !slHuntingActive &&
+          !isOverextended &&
+          srRoomClear &&
+          costRewardOk &&
+          bodyRatio >= 0.36 &&
+          (isLong ? (curr.close > curr.open && liveBar.close >= Math.min(cEma9, cVwap) * 0.999) : (curr.close < curr.open && liveBar.close <= Math.max(cEma9, cVwap) * 1.001));
+
+        const aPlusConfirmOk = revCleanHold || (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
 
         const highProfitQuality = isAPlus
-          ? (srRoomClear && !isOverextended && !exhaustionBlocked && costRewardOk && aPlusConfirmOk && (isReversalConfirmed || strictVwapCross) && (mtf1hAligned || mtf15Aligned || oiCvdAligned || isReversalConfirmed))
-          : (costRewardOk && !exhaustionBlocked && !regimeChopBlocked && (isReversalConfirmed || (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc)));
+          ? (srRoomClear && !isOverextended && !exhaustionBlocked && costRewardOk && aPlusConfirmOk && (revCleanHold || strictVwapCross) && (mtf1hAligned || mtf15Aligned || oiCvdAligned || revCleanHold))
+          : (costRewardOk && !exhaustionBlocked && !regimeChopBlocked && (revCleanHold || (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc)));
 
         const baseTechReady = (
           !exhaustionBlocked &&
           !regimeChopBlocked &&
+          !btcConflictBlocked &&
           costRewardOk &&
-          (isReversalConfirmed || effectiveSniperScore >= minSniperReq) &&
+          !fakeBreakoutDetected &&
+          !slHuntingActive &&
+          !isOverextended &&
+          effectiveSniperScore >= (revCleanHold ? Math.max(58, minSniperReq - 6) : minSniperReq) &&
           score >= modeStrictness &&
-          (isReversalConfirmed || winProb >= effMinWinProb) &&
-          (isReversalConfirmed || holdsFollowThrough) &&
-          (isReversalConfirmed || !fakeBreakoutDetected) &&
-          (isReversalConfirmed || !slHuntingActive) &&
-          (isReversalConfirmed || !spikeWaitForRetest) &&
-          (isReversalConfirmed || closeMarginOk) &&
+          winProb >= (revCleanHold ? Math.max(60, effMinWinProb - 4) : effMinWinProb) &&
+          (revCleanHold || holdsFollowThrough) &&
+          (revCleanHold || !spikeWaitForRetest) &&
+          (revCleanHold || closeMarginOk) &&
           srRoomClear &&
           !blockedByZone &&
-          (isReversalConfirmed || !isOverextended) &&
-          (isReversalConfirmed || vwapAligned) &&
-          (isReversalConfirmed || macroAligned) &&
-          (isAPlus ? aPlusConfirmOk : (isReversalConfirmed || (currCleanBreakoutClose && closeMarginInfo.passedSmc)))
+          (revCleanHold || vwapAligned) &&
+          (revCleanHold || macroAligned) &&
+          (isAPlus ? aPlusConfirmOk : (revCleanHold || (currCleanBreakoutClose && closeMarginInfo.passedSmc)))
         );
 
         const techSetupReady = baseTechReady && !effectiveLossDnaBlock;
@@ -4858,7 +5104,7 @@
           highProfitQuality &&
           techSetupReady &&
           hasRealMovement &&
-          (isReversalConfirmed || strictVwapCross)
+          (revCleanHold || strictVwapCross)
         );
 
         // Shadow tracks setups blocked by Pyramid/Loss-DNA OR near-confirmed technical setups
@@ -4923,6 +5169,10 @@
           costRewardOk,
           regimeChopBlocked,
           liveBarTime: Number(liveBar.time || 0),
+          closedBarClose: Number(curr.close || 0),
+          atrVal: Number(atr || 0),
+          btcConflictBlocked,
+          btcLeaderBias,
           retestInfo,
           spikeWaitForRetest,
           currRangeRatio: Number(currRangeRatio.toFixed(2)),
@@ -4990,9 +5240,10 @@
         if (state.isLiveFeed) {
           state.scanCycles = (state.scanCycles || 0) + 1;
         }
-        // 1. Evaluate ALL THREE modes per pair with smart bar-signature memoization
+        // 1. Evaluate ALL THREE modes per pair (BTCUSD first so Altcoin BTC-Leader filter is always fresh)
         if (!state._evalSigCache) state._evalSigCache = {};
-        PAIRS.forEach(pair => {
+        const orderedPairs = [...PAIRS].sort((a, b) => (a.id === "BTCUSD" ? -1 : b.id === "BTCUSD" ? 1 : 0));
+        orderedPairs.forEach(pair => {
           const md = state.market[pair.id];
           if (!md || !Array.isArray(md.candles) || !md.candles.length) return;
           const lastC = md.candles[md.candles.length - 1];
@@ -5018,8 +5269,8 @@
         // 2. Analyze Live Market Behaviour across all pairs
         analyzeMarketBehaviour();
 
-        // 3. Trigger Alerts & Pop-ups ONLY on verified live Binance data (Best-Setup Ranker + Zero-Overlap)
-        if (state.isLiveFeed) {
+        // 3. Trigger Alerts & Pop-ups ONLY on verified live data (Strict Simulation Isolation)
+        if (state.isLiveFeed && state.feedMode !== "SIMULATION") {
           const confirmedCandidates = [];
 
           PAIRS.forEach(pair => {
@@ -5121,6 +5372,7 @@
       }
 
       function tryRecordShadowTrade(an) {
+        if (!state.isLiveFeed || state.feedMode === "SIMULATION") return;
         const sKey = `SHD_M${an.modeStrictness}_${an.pairId}_${an.timeframe}_${an.direction}_${an.candleTime}`;
         if (shadowCandlesSeen[sKey]) return;
         if (state.shadowHistory.some(t => t.shadowKey === sKey)) { shadowCandlesSeen[sKey] = true; return; }
@@ -5212,7 +5464,7 @@
 
       function monitorTradeHits() {
         // Strict Guard: NEVER evaluate or close trades on simulated/seed or unsynced data
-        if (!state.isLiveFeed) return;
+        if (!state.isLiveFeed || state.feedMode === "SIMULATION") return;
 
         let updated = false;
         const tfMs = tfSeconds(state.timeframe) * 1000;
@@ -5647,8 +5899,7 @@
                 <span class="coin-sym">${pair.label}</span>
                 <span class="mono ${chgCls}" style="font-size:11px; font-weight:700;">${sign}${chg.toFixed(2)}%</span>
               </div>
-              <div class="coin-price mono" style="margin:4px 0 1px 0;">$${md ? fmt(md.price, pair.decimals) : "--"}</div>
-              <div class="mono" style="font-size:11px; color:#fcd34d; font-weight:700; margin-bottom:5px;">${md ? fmtInr(md.price) : "₹--"}</div>
+              <div class="coin-price mono" style="margin:4px 0 6px 0;">$${md ? fmt(md.price, pair.decimals) : "--"}</div>
               <div class="coin-row3">
                 ${badgeHtml}
                 ${subTag}
@@ -5811,6 +6062,8 @@
           const scheduleTxt = "Trade Time: Europe (1:00 PM–6:30 PM IST) & US Session (6:30 PM–11:30 PM IST)";
           const reason = an.lossDnaBlockedReason
             ? `🛡️ ${an.lossDnaBlockedReason} (Loss-prone setup auto-blocked)`
+            : an.btcConflictBlocked
+              ? `🛡️ BTC Leader Conflict: BTC ${an.btcLeaderBias === "BULL" ? "Bullish" : "Bearish"} hai — opposite ${an.pairLabel} ${an.direction} trade blocked`
             : an.exhaustionBlocked
               ? `🛑 Exhaustion Anti-Chase: ${an.exhaustionInfo.reason}`
               : an.regimeChopBlocked
@@ -5994,6 +6247,14 @@
           const totalAnalyzedTrades = liveTradesCnt + shadowTradesCnt;
           const scanCnt = state.scanCycles || 0;
 
+          const driftInfo = computeAdvisoryDrift();
+          const setupDriftEl = document.getElementById("setupDriftBadge");
+          if (setupDriftEl) {
+            setupDriftEl.textContent = driftInfo.label;
+            setupDriftEl.className = `badge ${driftInfo.cls} mono`;
+            setupDriftEl.style.fontSize = "9px";
+            setupDriftEl.title = driftInfo.detail;
+          }
           aiRegEl.textContent = mb.regime || "SCANNING";
           aiRegEl.className = `badge mono ${mb.regime === "CLEAN TRENDING" ? "b-green" : (mb.regime === "HIGH SL-HUNT / TRAP" ? "b-red" : "b-sky")}`;
           aiImpEl.textContent = pol.importantNow || mb.importantNow || "Market behaviour scan ho raha hai...";
@@ -6082,11 +6343,11 @@
         if (an.isConfirmed) {
           panelEl.classList.remove("hidden");
           waitBoxEl.classList.add("hidden");
-          document.getElementById("lvlEntry").innerHTML = `$${fmt(an.entryLow, pair.decimals)} - $${fmt(an.entryHigh, pair.decimals)}<div style="font-size:10px; color:#fcd34d; font-weight:700;">${fmtInr(an.entry)}</div>`;
-          document.getElementById("lvlSl").innerHTML = `$${fmt(an.stopLoss, pair.decimals)} (-${an.slPct}%)<div style="font-size:10px; color:#fda4af; opacity:0.9;">${fmtInr(an.stopLoss)}</div>`;
-          document.getElementById("lvlSlNote").textContent = `Retest-Safe SL • ${an.slAtrBuffer || 0.55}× ATR Buffer`;
-          document.getElementById("lvlTp1").innerHTML = `$${fmt(an.target1, pair.decimals)} (+${an.tp1Pct}%)<div style="font-size:10px; color:#6ee7b7; opacity:0.9;">${fmtInr(an.target1)}</div>`;
-          document.getElementById("lvlTp2").innerHTML = `$${fmt(an.target2, pair.decimals)} (+${an.tp2Pct}%)<div style="font-size:10px; color:#a7f3d0; opacity:0.9;">${fmtInr(an.target2)}</div>`;
+          document.getElementById("lvlEntry").textContent = `$${fmt(an.entryLow, pair.decimals)} - $${fmt(an.entryHigh, pair.decimals)}`;
+          document.getElementById("lvlSl").textContent = `$${fmt(an.stopLoss, pair.decimals)} (-${an.slPct}%)`;
+          document.getElementById("lvlSlNote").textContent = `Noise-Safe SL • ${an.slAtrBuffer || 0.55}× ATR Buffer`;
+          document.getElementById("lvlTp1").textContent = `$${fmt(an.target1, pair.decimals)} (+${an.tp1Pct}%)`;
+          document.getElementById("lvlTp2").textContent = `$${fmt(an.target2, pair.decimals)} (+${an.tp2Pct}%)`;
         } else {
           panelEl.classList.add("hidden");
           waitBoxEl.classList.remove("hidden");
@@ -6146,24 +6407,20 @@
               ${statusBadge}
             </div>
 
-            <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-top:7px; font-size:10px; background:rgba(0,0,0,0.34); padding:6px; border-radius:8px;">
-              <div><span style="color:var(--dim);">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong><br><span style="color:#fcd34d; font-size:9px;">${fmtInr(tr.entry)}</span></div>
-              <div><span class="t-red">SL</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong><br><span style="color:#fda4af; font-size:9px;">${fmtInr(tr.stopLoss)}</span></div>
-              <div><span class="t-green">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong><br><span style="color:#6ee7b7; font-size:9px;">${fmtInr(tr.target1)}</span></div>
-              <div><span class="t-green">TP2</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong><br><span style="color:#a7f3d0; font-size:9px;">${fmtInr(tr.target2)}</span></div>
+            <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-top:7px; font-size:10.5px; background:rgba(0,0,0,0.34); padding:6px; border-radius:8px;">
+              <div><span style="color:var(--dim); font-size:9.5px;">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong></div>
+              <div><span class="t-red" style="font-size:9.5px;">SL</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong></div>
+              <div><span class="t-green" style="font-size:9.5px;">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong></div>
+              <div><span class="t-green" style="font-size:9.5px;">TP2</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong></div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px;">
-              <span class="mono" style="color:#cbd5e1;">Live: <strong>$${fmt(liveP, tr.decimals)}</strong> <span style="color:#fcd34d; font-size:10px;">(${fmtInr(liveP)})</span></span>
-              <span class="mono ${pnlCls}" style="font-weight:800;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)} / ${usd >= 0 ? "+" : "-"}${fmtInr(Math.abs(usd))})</span>
+              <span class="mono" style="color:#cbd5e1;">Live: <strong style="color:#fff;">$${fmt(liveP, tr.decimals)}</strong></span>
+              <span class="mono ${pnlCls}" style="font-weight:800;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)})</span>
             </div>
             <div class="mono" style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:10px; color:var(--muted);">
-              <span>⏱ Execute: <strong style="color:#e2e8f0;">${formatShortDateIST(tr.timestamp)} IST</strong></span>
-              <span style="color:#7dd3fc;">Waiting SL/TP Hit</span>
-            </div>
-
-            <div class="mono" style="margin-top:7px; padding:6px 8px; border-radius:8px; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.32); color:#fcd34d; font-size:10px; font-weight:700; text-align:center;">
-              🔒 Auto-Monitor Only — Chart mein actual TP1 / TP2 / SL hit hone par hi close hoga
+              <span>⏱ Execute: <strong style="color:#e2e8f0;">${formatShortDateIST(tr.timestamp)}</strong></span>
+              <span style="color:#7dd3fc;">Monitoring SL/TP</span>
             </div>
           </div>
         `;
@@ -6212,16 +6469,16 @@
               </div>
             </div>
 
-            <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-top:7px; font-size:10px; background:rgba(0,0,0,0.34); padding:6px; border-radius:8px;">
-              <div><span style="color:var(--dim);">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong><br><span style="color:#fcd34d; font-size:9px;">${fmtInr(tr.entry)}</span></div>
-              <div><span class="t-red">SL ${tr.slReached ? "✕" : ""}</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong><br><span style="color:#fda4af; font-size:9px;">${fmtInr(tr.stopLoss)}</span></div>
-              <div><span class="t-green">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong><br><span style="color:#6ee7b7; font-size:9px;">${fmtInr(tr.target1)}</span></div>
-              <div><span class="t-green">TP2 ${tr.tp2Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong><br><span style="color:#a7f3d0; font-size:9px;">${fmtInr(tr.target2)}</span></div>
+            <div class="mono" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-top:7px; font-size:10.5px; background:rgba(0,0,0,0.34); padding:6px; border-radius:8px;">
+              <div><span style="color:var(--dim); font-size:9.5px;">Entry</span><br><strong style="color:#fff;">$${fmt(tr.entry, tr.decimals)}</strong></div>
+              <div><span class="t-red" style="font-size:9.5px;">SL ${tr.slReached ? "✕" : ""}</span><br><strong class="t-red">$${fmt(tr.stopLoss, tr.decimals)}</strong></div>
+              <div><span class="t-green" style="font-size:9.5px;">TP1 ${tr.tp1Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target1, tr.decimals)}</strong></div>
+              <div><span class="t-green" style="font-size:9.5px;">TP2 ${tr.tp2Reached ? "✓" : ""}</span><br><strong class="t-green">$${fmt(tr.target2, tr.decimals)}</strong></div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px; gap:6px;">
-              <span class="mono" style="color:var(--muted);">${outcomeLine} <span style="color:#fcd34d;">(${fmtInr(tr.hitPrice || tr.entry)})</span></span>
-              <span class="mono ${pnlCls}" style="font-weight:800; text-align:right;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)} / ${usd >= 0 ? "+" : "-"}${fmtInr(Math.abs(usd))})</span>
+              <span class="mono" style="color:var(--muted);">${outcomeLine}</span>
+              <span class="mono ${pnlCls}" style="font-weight:800; text-align:right;">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% (${usd >= 0 ? "+" : "-"}$${fmt(Math.abs(usd), 2)})</span>
             </div>
             <div class="mono" style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.07); font-size:9.5px; color:#cbd5e1; gap:6px; flex-wrap:wrap;">
               <span>⏱ Execute: <strong style="color:#fff;">${formatShortDateIST(tr.timestamp)}</strong></span>
@@ -6320,10 +6577,31 @@
         const netPctEl = document.getElementById("statNetPct");
         netPctEl.textContent = `${netPct >= 0 ? "+" : ""}${netPct.toFixed(2)}%`;
         netPctEl.className = `mono ${netPct >= 0 ? "t-green" : "t-red"}`;
-        document.getElementById("statNetUsd").textContent = `${netUsd >= 0 ? "+" : "-"}$${fmt(Math.abs(netUsd), 2)} / ${netUsd >= 0 ? "+" : "-"}${fmtInr(Math.abs(netUsd))} (on $${fmt(state.capital, 0)})`;
+        document.getElementById("statNetUsd").textContent = `${netUsd >= 0 ? "+" : "-"}$${fmt(Math.abs(netUsd), 2)} (on $${fmt(state.capital, 0)})`;
 
-        document.getElementById("statGrossWin").textContent = `+$${fmt(winUsd, 2)} / +${fmtInr(winUsd)} (+${grossWinPct.toFixed(2)}%)`;
-        document.getElementById("statGrossLoss").textContent = `-$${fmt(lossUsd, 2)} / -${fmtInr(lossUsd)} (-${grossLossPct.toFixed(2)}%)`;
+        document.getElementById("statGrossWin").textContent = `+$${fmt(winUsd, 2)} (+${grossWinPct.toFixed(2)}%)`;
+        document.getElementById("statGrossLoss").textContent = `-$${fmt(lossUsd, 2)} (-${grossLossPct.toFixed(2)}%)`;
+
+        // Reality Analytics Strip (Fee-Adjusted)
+        const polStat = state.aiPolicy || {};
+        const expEl = document.getElementById("statExpectancy");
+        const pfEl = document.getElementById("statProfitFactor");
+        const ddEl = document.getElementById("statMaxDd");
+        const lsEl = document.getElementById("statLiveShare");
+        if (expEl) {
+          const ev = Number(polStat.expectancyPct || 0);
+          expEl.textContent = `${ev >= 0 ? "+" : ""}${ev.toFixed(2)}%`;
+          expEl.style.color = ev >= 0 ? "#34d399" : "#fb7185";
+        }
+        if (pfEl) pfEl.textContent = Number(polStat.profitFactor || 0).toFixed(2);
+        if (ddEl) ddEl.textContent = `-${Number(polStat.maxDrawdownPct || 0).toFixed(2)}%`;
+        if (lsEl) {
+          const pyrCur = state.pyramid || { liveClosed: 0, shadowClosed: 0 };
+          const totC = (pyrCur.liveClosed || 0) + (pyrCur.shadowClosed || 0);
+          const lPct = totC > 0 ? Math.round((pyrCur.liveClosed / totC) * 100) : 0;
+          lsEl.textContent = `${lPct}%L`;
+          lsEl.style.color = lPct >= 50 ? "#34d399" : (lPct >= 25 ? "#7dd3fc" : "#fcd34d");
+        }
 
         const listEl = document.getElementById("historyList");
         if (!listEl) return;
@@ -6342,6 +6620,14 @@
           const effSr = (state.strictness >= 6 ? (0.42 + Math.min(0.15, Number(p.bonusSrAtr || 0)) + Math.min(0.08, Number(mb.dynamicSrBonus || 0))) : 0.32).toFixed(2);
           const effSniper = state.strictness >= 6 ? Math.min(72, Number(p.minSniperScoreAPlus || 66)) : (state.strictness === 5 ? Math.min(64, Number(p.minSniperScoreSmc || 60)) : 68);
 
+          const vDrift = computeAdvisoryDrift();
+          const vDriftEl = document.getElementById("vaultDriftBadge");
+          if (vDriftEl) {
+            vDriftEl.textContent = vDrift.label;
+            vDriftEl.className = `badge ${vDrift.cls} mono`;
+            vDriftEl.style.fontSize = "9px";
+            vDriftEl.title = vDrift.detail;
+          }
           aiBadge.textContent = p.adaptCount > 0 ? `EVOLVED v${p.adaptCount}` : (mb.regime || "LEARNING");
           const shdActive = (state.shadowHistory || []).filter(t => t.status === "ACTIVE").length;
           const shdClosed = (state.shadowHistory || []).filter(t => t.status !== "ACTIVE").length;
@@ -6397,10 +6683,11 @@
           const ai100El = document.getElementById("ai100PatternSummary");
           if (ai100El) {
             const tc = pyr.tierCounts || { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 };
+            const overallMixBadge = getLiveShadowBadgeHtml(pyr.liveClosed || 0, pyr.shadowClosed || 0);
             if (pyr.blocks.length === 0) {
-              ai100El.innerHTML = `<span style="color:#fcd34d;"><strong>⏳ Block #1 Forming: ${pyr.totalClosed}/100 Closed</strong> (${pyr.liveClosed} Live • ${pyr.shadowClosed} Shadow)</span><br><span style="color:#94a3b8;">100 combined closed trades hote hi <strong>Option A Pyramid</strong> activate hoga — A+: sirf Apex+Proven • SMC: +Testing • Demoted/Loss: Shadow Recovery ON.</span>`;
+              ai100El.innerHTML = `<span style="color:#fcd34d;"><strong>⏳ Block #1 Forming: ${pyr.totalClosed}/100 Closed</strong> (${pyr.liveClosed} Live • ${pyr.shadowClosed} Shadow)</span> ${overallMixBadge}<br><span style="color:#94a3b8;">100 combined closed trades hote hi <strong>Option A Pyramid</strong> activate hoga — A+: sirf Apex+Proven • SMC: +Testing • Demoted/Loss: Shadow Recovery ON.</span>`;
             } else {
-              ai100El.innerHTML = `<span style="color:#34d399;"><strong>✅ Pyramid LIVE (${pyr.totalClosed} Closed: ${pyr.liveClosed} Live + ${pyr.shadowClosed} Shadow)</strong></span><br><span style="color:#fcd34d;">Apex: ${tc.APEX}</span> • <span style="color:#6ee7b7;">Proven: ${tc.PROVEN}</span> • <span style="color:#7dd3fc;">Test: ${tc.TESTING}</span> • <span style="color:#cbd5e1;">Demoted: ${tc.DEMOTED}</span> • <span style="color:#fda4af;">Loss: ${tc.LOSS_POOL}</span>`;
+              ai100El.innerHTML = `<span style="color:#34d399;"><strong>✅ Pyramid LIVE (${pyr.totalClosed} Closed: ${pyr.liveClosed} Live + ${pyr.shadowClosed} Shadow)</strong></span> ${overallMixBadge}<br><span style="color:#fcd34d;">Apex: ${tc.APEX}</span> • <span style="color:#6ee7b7;">Proven: ${tc.PROVEN}</span> • <span style="color:#7dd3fc;">Test: ${tc.TESTING}</span> • <span style="color:#cbd5e1;">Demoted: ${tc.DEMOTED}</span> • <span style="color:#fda4af;">Loss: ${tc.LOSS_POOL}</span>`;
             }
           }
 
@@ -6441,7 +6728,8 @@
               blkListEl.innerHTML = `<div style="font-size:8.5px; color:#fcd34d; font-weight:800; margin-bottom:3px;">100-TRADE BLOCK HISTORY (ALL SAVED • NEWEST FIRST):</div>` +
                 [...pyr.blocks].reverse().map(bk => {
                   const col = bk.netPnlPct >= 0 ? "#34d399" : "#fb7185";
-                  return `<div style="padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05);"><strong>Block #${bk.blockNum}</strong> (${bk.liveCount}L+${bk.shadowCount}S) • ${bk.wins}W/${bk.losses}L (${bk.winRatePct}%) • <span style="color:${col};">${bk.netPnlPct >= 0 ? "+" : ""}${bk.netPnlPct.toFixed(2)}%</span> • ${bk.profitSitCount} Profit / ${bk.lossSitCount} Loss Sits</div>`;
+                  const mixB = getLiveShadowBadgeHtml(bk.liveCount || 0, bk.shadowCount || 0);
+                  return `<div style="padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05);"><strong>Block #${bk.blockNum}</strong> (${bk.liveCount}L+${bk.shadowCount}S) ${mixB} • ${bk.wins}W/${bk.losses}L (${bk.winRatePct}%) • <span style="color:${col};">${bk.netPnlPct >= 0 ? "+" : ""}${bk.netPnlPct.toFixed(2)}%</span> • ${bk.profitSitCount} Profit / ${bk.lossSitCount} Loss Sits</div>`;
                 }).join("");
             }
           }
@@ -6947,10 +7235,10 @@
           // 6. Active / Confirmed Trade SL & TP Lines (never squash candles; off-screen levels show compact edge strip)
           if (state.overlays.tradeLines && levelRef) {
             const tLevels = [
-              { p: levelRef.target2, lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)} (${fmtInr(levelRef.target2)})`, col: "#34d399", txt: "#a7f3d0", sh: `TP2 ${fmtInr(levelRef.target2)}` },
-              { p: levelRef.target1, lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)} (${fmtInr(levelRef.target1)})`, col: "#10b981", txt: "#6ee7b7", sh: `TP1 ${fmtInr(levelRef.target1)}` },
-              { p: levelRef.entry,   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)} (${fmtInr(levelRef.entry)})`, col: "#eab308", txt: "#fef08a", sh: `ENT ${fmtInr(levelRef.entry)}` },
-              { p: levelRef.stopLoss,lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)} (${fmtInr(levelRef.stopLoss)})`, col: "#f43f5e", txt: "#fda4af", sh: `SL ${fmtInr(levelRef.stopLoss)}` }
+              { p: levelRef.target2, lbl: `TP2 $${fmt(levelRef.target2, pair.decimals)}`, col: "#34d399", txt: "#a7f3d0", sh: `TP2 ${fmtInr(levelRef.target2)}` },
+              { p: levelRef.target1, lbl: `TP1 $${fmt(levelRef.target1, pair.decimals)}`, col: "#10b981", txt: "#6ee7b7", sh: `TP1 ${fmtInr(levelRef.target1)}` },
+              { p: levelRef.entry,   lbl: `ENTRY $${fmt(levelRef.entry, pair.decimals)}`, col: "#eab308", txt: "#fef08a", sh: `ENT ${fmtInr(levelRef.entry)}` },
+              { p: levelRef.stopLoss,lbl: `SL $${fmt(levelRef.stopLoss, pair.decimals)}`, col: "#f43f5e", txt: "#fda4af", sh: `SL ${fmtInr(levelRef.stopLoss)}` }
             ];
             const offTop = [];
             const offBot = [];
@@ -7251,33 +7539,190 @@
         showToast("Trade permanently deleted");
       };
 
-      let armedResetAll = false;
-      window.handleResetAll = function () {
-        const btn = document.getElementById("resetAllBtn");
-        if (!armedResetAll) {
-          armedResetAll = true;
-          btn.textContent = "Confirm Reset";
-          btn.style.background = "#e11d48";
-          btn.style.color = "#fff";
-          setTimeout(() => {
-            armedResetAll = false;
-            btn.textContent = "Reset All";
-            btn.style.background = "rgba(244,63,94,0.16)";
-            btn.style.color = "#fda4af";
-          }, 3500);
+      function getLiveShadowBadgeHtml(liveCnt, shadowCnt) {
+        const tot = Number(liveCnt || 0) + Number(shadowCnt || 0);
+        if (tot <= 0) return `<span class="badge b-gray mono" style="padding:1px 5px; font-size:8.5px;">0 TRADES</span>`;
+        const livePct = Math.round((Number(liveCnt || 0) / tot) * 100);
+        if (livePct >= 60) return `<span class="badge b-green mono" style="padding:1px 5px; font-size:8.5px;">LIVE-HEAVY ${livePct}%</span>`;
+        if (livePct >= 25) return `<span class="badge b-sky mono" style="padding:1px 5px; font-size:8.5px;">MIXED ${livePct}%L</span>`;
+        return `<span class="badge b-amber mono" style="padding:1px 5px; font-size:8.5px;">⚠️ SHADOW-HEAVY ${livePct}%L</span>`;
+      }
+
+      // Advisory-Only Drift Guard (NEVER auto-pauses trades)
+      function computeAdvisoryDrift() {
+        const liveClosed = state.history
+          .filter(t => t.status !== "ACTIVE")
+          .sort((a, b) => Number(b.hitTime || b.timestamp || 0) - Number(a.hitTime || a.timestamp || 0));
+        if (liveClosed.length < 6) {
+          return {
+            state: "SAMPLE",
+            label: `DRIFT: ${liveClosed.length}/6 LIVE`,
+            cls: "b-gray",
+            detail: "6+ live closed trades ke baad advisory drift monitor active hoga (auto-pause OFF)."
+          };
+        }
+        const recent = liveClosed.slice(0, 15);
+        let wins = 0, net = 0, consSl = 0;
+        for (let i = 0; i < recent.length; i++) {
+          const p = Number(recent[i].pnlPct || 0) - ROUND_TRIP_COST_PCT;
+          net += p;
+          if (p > 0) wins++;
+        }
+        for (let i = 0; i < recent.length; i++) {
+          if (recent[i].status === "SL_HIT") consSl++;
+          else break;
+        }
+        const wr = Math.round((wins / recent.length) * 100);
+        if (consSl >= 3 || net < -1.5 || wr < 40) {
+          return {
+            state: "WARN",
+            label: `⚠️ DRIFT WARN (${wr}% WR)`,
+            cls: "b-red",
+            detail: `Advisory Warning (Auto-Pause OFF): Pichhle ${recent.length} live trades mein ${wr}% WR, Net ${net.toFixed(2)}%, SL streak ${consSl}.`
+          };
+        }
+        return {
+          state: "OK",
+          label: `✓ DRIFT OK (${wr}% WR)`,
+          cls: "b-green",
+          detail: `Advisory Stable: Pichhle ${recent.length} live trades mein ${wr}% WR, Net +${net.toFixed(2)}%.`
+        };
+      }
+
+      // Fee-Adjusted Historical Candle Backtest (Zero Lookahead Bias)
+      window.runQuickCandleBacktest = function () {
+        const box = document.getElementById("backtestResultBox");
+        if (!box) return;
+        const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+        const md = state.market[pair.id];
+        if (!md || !Array.isArray(md.candles) || md.candles.length < 45) {
+          box.innerHTML = `<span class="t-amber">Insufficient candles loaded — Sync live data first.</span>`;
           return;
         }
-        armedResetAll = false;
-        btn.textContent = "Reset All";
-        btn.style.background = "rgba(244,63,94,0.16)";
-        btn.style.color = "#fda4af";
+        const allBars = md.candles;
+        const totalBars = allBars.length;
+        const modeId = state.strictness;
+        const trades = [];
+        let cooldownUntilIdx = -1;
+
+        for (let i = 36; i < totalBars - 2; i++) {
+          if (i < cooldownUntilIdx) continue;
+          // Strictly pass ONLY bars up to i+1 where bar[i+1] acts as liveBar at open (no future close leak)
+          const openBar = allBars[i + 1];
+          const synthLive = {
+            time: openBar.time,
+            open: openBar.open,
+            high: openBar.open,
+            low: openBar.open,
+            close: openBar.open,
+            volume: allBars[i].volume
+          };
+          const sliceMd = {
+            ...md,
+            price: openBar.open,
+            candles: [...allBars.slice(Math.max(0, i - 65), i + 1), synthLive]
+          };
+          const an = modeId === 3 ? evaluateStaticFixedMode(pair, sliceMd) : evaluatePair(pair, sliceMd, modeId);
+          if (!an || !an.isConfirmed) continue;
+
+          const entry = openBar.open;
+          const isLong = an.isLong;
+          const sl = an.stopLoss;
+          const tp1 = an.target1;
+          let outcome = null;
+          let pnlPct = 0;
+          let exitIdx = i + 1;
+
+          for (let j = i + 1; j < Math.min(totalBars, i + 45); j++) {
+            const b = allBars[j];
+            const hitSl = isLong ? b.low <= sl : b.high >= sl;
+            const hitTp1 = isLong ? b.high >= tp1 : b.low <= tp1;
+            // Conservative SL-first resolution
+            if (hitSl) {
+              outcome = "SL";
+              pnlPct = -Math.abs(((entry - sl) / entry) * 100) - ROUND_TRIP_COST_PCT;
+              exitIdx = j;
+              break;
+            }
+            if (hitTp1) {
+              outcome = "TP1";
+              pnlPct = Math.abs(((tp1 - entry) / entry) * 100) - ROUND_TRIP_COST_PCT;
+              exitIdx = j;
+              break;
+            }
+          }
+          if (outcome) {
+            trades.push({ outcome, pnlPct: Number(pnlPct.toFixed(2)), dir: an.direction });
+            cooldownUntilIdx = exitIdx + (outcome === "SL" ? 4 : 1);
+          }
+        }
+
+        if (trades.length === 0) {
+          box.innerHTML = `<span class="t-amber">Tested ${totalBars} candles (${pair.label} ${state.timeframe} • Mode ${modeId === 6 ? "A+" : modeId === 5 ? "SMC" : "Fixed"}): <strong>0 trades</strong> matched strict confirmation rules (fakeouts filtered).</span>`;
+          return;
+        }
+        let wins = 0, grossW = 0, grossL = 0, eq = 0, pk = 0, maxDd = 0;
+        trades.forEach(t => {
+          if (t.pnlPct > 0) { wins++; grossW += t.pnlPct; }
+          else grossL += Math.abs(t.pnlPct);
+          eq += t.pnlPct;
+          if (eq > pk) pk = eq;
+          if (pk - eq > maxDd) maxDd = pk - eq;
+        });
+        const wr = Math.round((wins / trades.length) * 100);
+        const pf = grossL > 0 ? (grossW / grossL) : 9.9;
+        const exp = eq / trades.length;
+        const netCol = eq >= 0 ? "#34d399" : "#fb7185";
+        box.innerHTML = `
+          <div><strong style="color:#fff;">${pair.label} (${state.timeframe})</strong> • ${totalBars} Candles • <strong>${trades.length} Trades</strong> (${wins}W / ${trades.length - wins}L)</div>
+          <div style="margin-top:3px;">WR: <strong style="color:#fcd34d;">${wr}%</strong> • Net: <strong style="color:${netCol};">${eq >= 0 ? "+" : ""}${eq.toFixed(2)}%</strong> • Exp: <strong>${exp >= 0 ? "+" : ""}${exp.toFixed(2)}%</strong></div>
+          <div style="margin-top:2px; color:#94a3b8;">Profit Factor: <strong style="color:#7dd3fc;">${pf.toFixed(2)}</strong> • Max DD: <strong style="color:#fda4af;">-${maxDd.toFixed(2)}%</strong> • Incl. -${ROUND_TRIP_COST_PCT}% fee/trade</div>
+        `;
+      };
+
+      window.handleResetAll = function () {
+        const inp = document.getElementById("resetConfirmInput");
+        const btn = document.getElementById("confirmResetExecBtn");
+        if (inp) inp.value = "";
+        if (btn) {
+          btn.disabled = true;
+          btn.style.opacity = "0.4";
+          btn.style.cursor = "not-allowed";
+        }
+        const m = document.getElementById("resetConfirmModal");
+        if (m) m.classList.remove("hidden");
+        if (inp) setTimeout(() => inp.focus(), 60);
+      };
+
+      window.onResetInputChange = function () {
+        const inp = document.getElementById("resetConfirmInput");
+        const btn = document.getElementById("confirmResetExecBtn");
+        if (!inp || !btn) return;
+        const ok = inp.value.trim() === "RESET";
+        btn.disabled = !ok;
+        btn.style.opacity = ok ? "1" : "0.4";
+        btn.style.cursor = ok ? "pointer" : "not-allowed";
+      };
+
+      window.closeResetConfirmModal = function () {
+        const m = document.getElementById("resetConfirmModal");
+        if (m) m.classList.add("hidden");
+      };
+
+      window.executeConfirmedReset = function () {
+        const inp = document.getElementById("resetConfirmInput");
+        if (!inp || inp.value.trim() !== "RESET") {
+          showToast("Exact RESET type karein tabhi delete hoga");
+          return;
+        }
+        closeResetConfirmModal();
         state.history = [];
         state.shadowHistory = [];
         state.cooldowns = {};
         state.alertedCandles = {};
         Object.keys(shadowCandlesSeen).forEach(k => delete shadowCandlesSeen[k]);
         state.pyramid = {
-          version: 11, totalClosed: 0, liveClosed: 0, shadowClosed: 0,
+          version: 12, totalClosed: 0, liveClosed: 0, shadowClosed: 0,
           blocks: [], megaBlocks: [], eras: [],
           formingBlock: { blockNum: 1, count: 0, liveCount: 0, shadowCount: 0, wins: 0, losses: 0, netPnlPct: 0 },
           situations: {}, tierCounts: { APEX: 0, PROVEN: 0, TESTING: 0, DEMOTED: 0, LOSS_POOL: 0 },
@@ -7288,12 +7733,12 @@
         runSelfImprovingAnalyzer(true);
         savePermanentVault(true);
         renderAll();
-        showToast("Manual Reset All complete (History + Shadow + Pyramid cleared)");
+        showToast("✓ Confirmed Reset complete (History + Shadow + Pyramid cleared)");
       };
 
       window.openBackupModal = function () {
         const bundle = {
-          format: "INST_PYRAMID_VAULT_V11",
+          format: "INST_PYRAMID_VAULT_V12",
           exportedAt: Date.now(),
           history: state.history,
           shadowHistory: state.shadowHistory,
@@ -7472,12 +7917,14 @@
         if (document.visibilityState === "hidden") {
           savePermanentVault();
         } else if (document.visibilityState === "visible") {
+          state.wakeGuardUntil = Date.now() + 18000;
           syncBinanceData(false).then(() => runAutoCatchup("Unlock / Reopen"));
         }
       });
 
       window.addEventListener("pageshow", () => {
-        if (state.isLiveFeed) {
+        state.wakeGuardUntil = Date.now() + 18000;
+        if (state.isLiveFeed && state.feedMode !== "SIMULATION") {
           runAutoCatchup("Page Reopen");
         }
       });
