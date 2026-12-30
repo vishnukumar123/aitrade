@@ -785,7 +785,7 @@
           </svg>
         </div>
         <div style="min-width:0;">
-          <div class="brand-name">Institutional Benchmark Desk <span class="badge b-gray mono" style="padding:1px 5px; font-size:8.5px; vertical-align:middle;">v12</span></div>
+          <div class="brand-name">Institutional Benchmark Desk <span class="badge b-gray mono" style="padding:1px 5px; font-size:8.5px; vertical-align:middle;">v12.3</span></div>
           <div class="live-meta mono" style="flex-wrap:wrap;">
             <span id="feedDot" class="pulse-dot"></span>
             <span id="feedStatusTxt" class="t-amber" style="font-weight:700;">SYNCING FEED</span>
@@ -1460,10 +1460,10 @@
       const FX_CACHE_KEY = "inst_smc_usdinr_rate_v1";
       // Realistic round-trip futures taker fee (0.08%) + slippage/spread (0.04%) = 0.12%
       const ROUND_TRIP_COST_PCT = 0.12;
-      const MIN_TP1_COST_MULT = 5; // TP1 must be >= 5x round-trip cost (0.60% min)
+      const MIN_TP1_COST_MULT = 2.0; // TP1 must beat 2x round-trip cost (0.24% min) so 5m ATR setups work cleanly
       const CRYPTO_BASKET = ["BTCUSD", "ETHUSD", "SOLUSD"];
       function getMinSlPct(pairId) {
-        return pairId === "XAUTUSD" ? 0.0055 : 0.0065; // v12 Noise-safe floor: 0.55% Gold, 0.65% Crypto
+        return pairId === "XAUTUSD" ? 0.0012 : 0.0018; // v12.3 ATR-first sanity floor only (0.12% Gold, 0.18% Crypto)
       }
 
       // Bg Alert, Pop-up, and Sound are ALWAYS ON by default (no screen clutter buttons)
@@ -1516,7 +1516,7 @@
         ws: null,
         isLiveFeed: false,
         feedMode: "SIMULATION", // LIVE_FUTURES | LIVE_SPOT | SIMULATION
-        wakeGuardUntil: Date.now() + 18000,
+        wakeGuardUntil: Date.now() + 4000,
         currentCountdownText: "00:00",
         marketBehaviour: {
           regime: "SCANNING",
@@ -3472,8 +3472,9 @@
         const vw = vwap[vwap.length - 1];
         const activeBtc = state.history.find(t => t.status === "ACTIVE" && t.pairId === "BTCUSD");
         if (activeBtc) return activeBtc.direction === "LONG" ? "BULL" : "BEAR";
-        if (last.close > vw * 1.0002 && e9 >= e20 * 0.9996) return "BULL";
-        if (last.close < vw * 0.9998 && e9 <= e20 * 1.0004) return "BEAR";
+        // Only declare strong BTC leader bias when BTC clearly separates from VWAP (±0.15%) & EMA9/20
+        if (last.close > vw * 1.0015 && e9 > e20 * 1.0008 && last.close > last.open) return "BULL";
+        if (last.close < vw * 0.9985 && e9 < e20 * 0.9992 && last.close < last.open) return "BEAR";
         return "NEUTRAL";
       }
 
@@ -3498,9 +3499,9 @@
           };
         }
 
-        // Strict Fresh Candle-Close Gate: block mid-candle chasing (only execute in fresh close window)
+        // Closed-Candle Entry Window: mobile-friendly (up to 55% of candle / 165s) + 0.85x ATR drift guard
         const tfMs = tfSeconds(an.timeframe || state.timeframe) * 1000;
-        const closeWindowMs = Math.min(90000, Math.max(25000, Math.round(tfMs * 0.22)));
+        const closeWindowMs = Math.min(180000, Math.max(45000, Math.round(tfMs * 0.55)));
         const liveStart = Number(an.liveBarTime || 0);
         if (liveStart > 0) {
           const barAgeMs = nowTs - liveStart;
@@ -3508,17 +3509,17 @@
             return {
               canExecute: false,
               code: "MID_CANDLE",
-              shortTag: "⏳ CLOSE WAIT",
-              reason: `Mid-candle entry blocked — ${an.timeframe} candle close hone ke baad hi confirmed entry hogi`
+              shortTag: "⏳ LATE BAR",
+              reason: `Candle kaafi aage nikal chuki hai — next ${an.timeframe} candle close ka wait`
             };
           }
         }
-        if (an.closedBarClose > 0 && an.atrVal > 0 && Math.abs(an.entry - an.closedBarClose) > an.atrVal * 0.45) {
+        if (an.closedBarClose > 0 && an.atrVal > 0 && Math.abs(an.entry - an.closedBarClose) > an.atrVal * 0.85) {
           return {
             canExecute: false,
             code: "DRIFT_BLOCK",
             shortTag: "⏳ DRIFT",
-            reason: "Closed candle se live price zyada bhag gaya hai — chase entry blocked"
+            reason: "Closed candle se live price (>0.85× ATR) door bhag gaya hai — FOMO chase blocked"
           };
         }
 
@@ -3550,14 +3551,14 @@
           };
         }
         const recentSameCoinAnyMode = state.history.find(
-          t => t.pairId === an.pairId && (t.direction || "").toUpperCase() === dir && (nowTs - Number(t.timestamp || 0)) < 900000
+          t => t.pairId === an.pairId && (t.direction || "").toUpperCase() === dir && (nowTs - Number(t.timestamp || 0)) < 300000
         );
         if (recentSameCoinAnyMode) {
           return {
             canExecute: false,
             code: "DUP_STACK",
-            shortTag: "🛡️ DUP 15m",
-            reason: `${an.pairLabel} ${dir} abhi 15 min ke andar execute hua tha — cross-mode duplicate blocked`
+            shortTag: "🛡️ DUP 5m",
+            reason: `${an.pairLabel} ${dir} abhi 5 min ke andar execute hua tha — same-candle duplicate blocked`
           };
         }
 
@@ -3732,7 +3733,7 @@
 
           // Step 4: Cost-to-Reward & Room check (target toward opposite S/R or VWAP must cover fees & risk)
           const sweepExtreme = isLong ? sweepBar.low : sweepBar.high;
-          const slDist = Math.max(Math.abs(liveBar.close - sweepExtreme) + safeAtr * 0.50, safeAtr * 1.40, minSlFloor);
+          const slDist = Math.min(safeAtr * 2.20, Math.max(Math.abs(liveBar.close - sweepExtreme) + safeAtr * 0.35, safeAtr * 1.50, minSlFloor));
           const slPct = (slDist / liveBar.close) * 100;
           const roomToOpp = isLong ? Math.max(0, resistance - liveBar.close) : Math.max(0, liveBar.close - support);
           const roomPct = (roomToOpp / liveBar.close) * 100;
@@ -3843,23 +3844,25 @@
         const recent8Low = Math.min(...closedBars.slice(-9, -1).map(c => c.low));
 
         const bullBreakoutClose = (curr.close > curr.open) &&
-          (bodyRatio >= 0.42) &&
-          (upperWickRatio <= 0.45) &&
+          (bodyRatio >= 0.36) &&
+          (upperWickRatio <= 0.46) &&
           (
             curr.close > recent8High ||
             (curr.close > cBbMid && prevClosed.close <= prevBbMid) ||
             (curr.close > cBbUpper && prevClosed.close <= prevBbUpper) ||
-            (emaBull && vwapBull && curr.close > prevClosed.high)
+            (emaBull && vwapBull && curr.close > prevClosed.high) ||
+            (emaBull && vwapBull && bodyRatio >= 0.50 && curr.close > prevClosed.close)
           );
 
         const bearBreakoutClose = (curr.close < curr.open) &&
-          (bodyRatio >= 0.42) &&
-          (lowerWickRatio <= 0.45) &&
+          (bodyRatio >= 0.36) &&
+          (lowerWickRatio <= 0.46) &&
           (
             curr.close < recent8Low ||
             (curr.close < cBbMid && prevClosed.close >= prevBbMid) ||
             (curr.close < cBbLower && prevClosed.close >= prevBbLower) ||
-            (emaBear && vwapBear && curr.close < prevClosed.low)
+            (emaBear && vwapBear && curr.close < prevClosed.low) ||
+            (emaBear && vwapBear && bodyRatio >= 0.50 && curr.close < prevClosed.close)
           );
 
         const isLong = bullBreakoutClose && !bearBreakoutClose
@@ -3884,11 +3887,11 @@
               : `Lower wick / rejection trap detect hua (${(lowerWickRatio * 100).toFixed(0)}% wick) — candle breakdown ke neeche clean close nahi hui.`)
           : "";
 
-        // Fixed ATR-based SL and Fee-Adjusted TP1 / TP2 (Noise-safe min SL: 0.55% Crypto / 0.40% Gold)
+        // Pure ATR-based SL & TP (1.5x ATR SL • 1:1.5 TP1 • 1:2.5 TP2)
         const minSlFloor = entry * getMinSlPct(pair.id);
-        const slDist = Math.max(atr * 1.60, minSlFloor);
-        const tp1Dist = Math.max(atr * 2.40, slDist * 1.65);
-        const tp2Dist = Math.max(atr * 4.00, slDist * 2.80);
+        const slDist = Math.max(atr * 1.50, minSlFloor);
+        const tp1Dist = slDist * 1.50;
+        const tp2Dist = slDist * 2.50;
 
         const stopLoss = isLong ? entry - slDist : entry + slDist;
         const target1 = isLong ? entry + tp1Dist : entry - tp1Dist;
@@ -3907,15 +3910,15 @@
         const exhInfo = detectExhaustionAndStreaks(closedBars, curr, atr, isLong);
         const emaStretchM3 = Math.abs(entry - cEma9) / Math.max(atr, entry * 0.0005);
         const antiChaseOk = !exhInfo.blocked && emaStretchM3 <= 2.20;
-        const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.45;
-        const mbRegime = (state.marketBehaviour && state.marketBehaviour.regime) || "BALANCED";
-        const regimeChopBlocked = mbRegime.includes("CHOP");
+        const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.40;
+        // Mode 3 evaluates each coin on its own momentum — never blocked by other quiet coins
+        const regimeChopBlocked = false;
 
-        const volPass = maxVolRatio >= 1.20;
+        const volPass = maxVolRatio >= 1.05 || (bodyRatio >= 0.52 && currVolRatio >= 0.95);
         const bbPass = isLong
-          ? (curr.close >= cBbMid && entry <= cBbUpper * 1.006)
-          : (curr.close <= cBbMid && entry >= cBbLower * 0.994);
-        const rsiPass = isLong ? (rsi >= 46 && rsi <= 74) : (rsi >= 26 && rsi <= 54);
+          ? (curr.close >= cBbMid && entry <= cBbUpper * 1.010)
+          : (curr.close <= cBbMid && entry >= cBbLower * 0.990);
+        const rsiPass = isLong ? (rsi >= 42 && rsi <= 78) : (rsi >= 22 && rsi <= 58);
         const atrSafePass = atr > 0 && costRewardOk && antiChaseOk && !fakeBreakoutDetected;
 
         const c1 = emaVwapPass;
@@ -3945,7 +3948,7 @@
             pass: c3
           },
           {
-            title: "4. Volume Confirmation (Fixed ≥1.20x)",
+            title: "4. Volume Confirmation (Fixed ≥1.05x)",
             detail: `Volume: ${maxVolRatio.toFixed(2)}x Avg (Live ${currVolRatio.toFixed(2)}x)`,
             pass: c4
           },
@@ -3984,9 +3987,9 @@
         const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low);
         const moveRatio = latestRange / Math.max(avgRange, liveBar.close * 0.0003);
         const btcBiasM3 = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias() : "NEUTRAL";
-        const btcConflictBlocked = (btcBiasM3 === "BULL" && !isLong) || (btcBiasM3 === "BEAR" && isLong);
-        const hasRealMovement = moveRatio >= 0.80;
-        const isConfirmed = (hasRealMovement && !regimeChopBlocked && !btcConflictBlocked && c1 && c2 && c3 && c4 && c5 && c6 && c7);
+        const btcConflictBlocked = false; // Mode 3 Fixed 24x7 trades each coin's own setup independently
+        const hasRealMovement = moveRatio >= 0.68;
+        const isConfirmed = (hasRealMovement && c1 && c2 && c3 && c4 && c5 && c6 && c7);
         const isShadowSetup = !isConfirmed && (c1 && c2 && c3 && c4);
 
         return {
@@ -4045,7 +4048,7 @@
           spikeWaitForRetest: false,
           closeMarginAtr: 0,
           closeMarginOk: true,
-          slAtrBuffer: 1.25,
+          slAtrBuffer: 1.50,
           fakeBreakoutDetected,
           blockedByZone: !c5,
           blockedByVwap: !c1,
@@ -4315,10 +4318,10 @@
         let refLevel = null;
         if (isLong) {
           const brokenHighs = pivots.filter(h => h <= curr.close).sort((a, b) => b - a);
-          refLevel = brokenHighs.length ? brokenHighs[0] : Math.max(...prior.slice(-10).map(c => c.high));
+          refLevel = brokenHighs.length ? brokenHighs[0] : Math.max(...prior.slice(-6).map(c => c.high));
         } else {
           const brokenLows = pivots.filter(l => l >= curr.close).sort((a, b) => a - b);
-          refLevel = brokenLows.length ? brokenLows[0] : Math.min(...prior.slice(-10).map(c => c.low));
+          refLevel = brokenLows.length ? brokenLows[0] : Math.min(...prior.slice(-6).map(c => c.low));
         }
 
         const safeAtr = Math.max(atr, curr.close * 0.0004);
@@ -4587,7 +4590,7 @@
         const exhaustionBlocked = !isReversalConfirmed && exhaustionInfo.blocked;
 
         // 6. EXPLICIT BREAKOUT CANDLE CLOSE & FAKE BREAKOUT DETECTION (WITH EXACT KARAN)
-        const minBodyReq = isAPlus ? 0.42 : 0.40;
+        const minBodyReq = isAPlus ? 0.38 : 0.36;
         const currCleanBreakoutClose = isLong
           ? (curr.close > curr.open && bodyRatio >= minBodyReq && curr.close >= cVwap * 0.9992 && upperWickRatio <= 0.48 && !(curr.high >= resistance && curr.close < resistance * 0.9992))
           : (curr.close < curr.open && bodyRatio >= minBodyReq && curr.close <= cVwap * 1.0008 && lowerWickRatio <= 0.48 && !(curr.low <= support && curr.close > support * 1.0008));
@@ -4607,10 +4610,10 @@
           ? (!isReversalCandle && curr.close >= prevMid && curr.close >= cVwap * 0.9992 && upperWickRatio <= 0.52)
           : (!isReversalCandle && curr.close <= prevMid && curr.close <= cVwap * 1.0008 && lowerWickRatio <= 0.52);
 
-        // Strong institutional single-bar A+ impulse (strict: >=1.75x vol, >=0.40 ATR margin, >=52% body, non-spike)
+        // Strong institutional single-bar A+ impulse (>=1.50x vol, >=0.30 ATR margin, >=46% body, non-spike)
         const strongImpulseConfirm = isLong
-          ? (currCleanBreakoutClose && closeMarginAtr >= 0.40 && !spikeWaitForRetest && bodyRatio >= 0.52 && upperWickRatio <= 0.22 && maxVolRatio >= 1.75 && curr.close > prev.high)
-          : (currCleanBreakoutClose && closeMarginAtr >= 0.40 && !spikeWaitForRetest && bodyRatio >= 0.52 && lowerWickRatio <= 0.22 && maxVolRatio >= 1.75 && curr.close < prev.low);
+          ? (currCleanBreakoutClose && closeMarginInfo.passedAPlus && !spikeWaitForRetest && bodyRatio >= 0.46 && upperWickRatio <= 0.28 && maxVolRatio >= 1.50 && curr.close > prev.high)
+          : (currCleanBreakoutClose && closeMarginInfo.passedAPlus && !spikeWaitForRetest && bodyRatio >= 0.46 && lowerWickRatio <= 0.28 && maxVolRatio >= 1.50 && curr.close < prev.low);
 
         // A+ High-Win Confirmation State Machine (Retest Hold OR Double Confirm OR Clean 1.5x Non-Spike Impulse)
         let doubleConfirmState = "NONE";
@@ -4719,8 +4722,8 @@
           if (recent5[i].high < recent5[i - 2].low || recent5[i].close <= recent5[i].open) bearFvg = true;
         }
 
-        // Retest/Reversal-Safe Stop Loss: noise floor 0.55% Crypto / 0.40% Gold + wider ATR buffer
-        const slAtrBuffer = isAPlus ? 0.65 : 0.55;
+        // Pure ATR-Bounded Structure Stop Loss (1.5x ATR base, strictly capped at 2.0x-2.2x ATR)
+        const slAtrBuffer = isAPlus ? 0.40 : 0.35;
         const last4SwingLow = Math.min(...closedBars.slice(-4).map(c => c.low), liveBar.low);
         const last4SwingHigh = Math.max(...closedBars.slice(-4).map(c => c.high), liveBar.high);
         const brokenLvlForSl = isReversalConfirmed
@@ -4730,16 +4733,18 @@
         let slAnchor = structSl;
         if (brokenLvlForSl && !isNaN(brokenLvlForSl)) {
           const levelSafeSl = isLong ? (brokenLvlForSl - atr * slAtrBuffer) : (brokenLvlForSl + atr * slAtrBuffer);
-          const distPctToLvlSl = (Math.abs(entry - levelSafeSl) / entry) * 100;
-          if (distPctToLvlSl <= 3.0) {
+          const distToLvlSl = Math.abs(entry - levelSafeSl);
+          if (distToLvlSl <= atr * 2.20) {
             slAnchor = isLong ? Math.min(structSl, levelSafeSl) : Math.max(structSl, levelSafeSl);
           }
         }
         const minSlFloor = entry * getMinSlPct(pair.id);
-        const riskDist = Math.max(Math.abs(entry - slAnchor), atr * (isRetestEntry ? 1.25 : 1.55), minSlFloor);
+        const atrMinSl = Math.max(atr * (isRetestEntry ? 1.25 : 1.50), minSlFloor);
+        const atrMaxSl = Math.max(atr * (isAPlus ? 2.20 : 2.00), atrMinSl);
+        const riskDist = Math.min(atrMaxSl, Math.max(Math.abs(entry - slAnchor), atrMinSl));
 
-        const tp1Mult = isAPlus ? 2.0 : 1.6;
-        const tp2Mult = isAPlus ? 3.8 : 2.9;
+        const tp1Mult = isAPlus ? 1.80 : 1.50;
+        const tp2Mult = isAPlus ? 3.00 : 2.50;
 
         const entryLow = isRetestEntry
           ? (isLong ? Math.min(entry, retestInfo.brokenLevel) - atr * 0.10 : entry)
@@ -4754,7 +4759,7 @@
         const slPct = Number(((Math.abs(entry - stopLoss) / entry) * 100).toFixed(2));
         const tp1Pct = Number(((Math.abs(target1 - entry) / entry) * 100).toFixed(2));
         const tp2Pct = Number(((Math.abs(target2 - entry) / entry) * 100).toFixed(2));
-        const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.45;
+        const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.40;
 
         const r1 = isReversalConfirmed ? true : (isLong ? macroBull : macroBear);
         const r2 = isReversalConfirmed ? true : vwapAligned;
@@ -5012,7 +5017,9 @@
         const minVolNeeded = isAPlus ? (isReversalConfirmed ? 1.30 : 1.50) : 1.15;
 
         const entryType = isReversalConfirmed ? "REVERSAL" : (isRetestEntry ? "RETEST_HOLD" : "BREAKOUT");
-        const regimeChopBlocked = !isReversalConfirmed && mb.regime && (mb.regime.includes("CHOP") || (!isAPlus && mb.regime.includes("TRAP")));
+        // Coin-aware regime filter: never block a coin that itself has strong volume (>=1.30x) & expansion (>=0.95x)
+        const coinHasOwnBreakoutPower = (maxVolRatio >= 1.30 && moveRatio >= 0.95);
+        const regimeChopBlocked = !isReversalConfirmed && !coinHasOwnBreakoutPower && mb.regime && (mb.regime.includes("CHOP") || (!isAPlus && mb.regime.includes("TRAP")));
 
         // === UNLIMITED PYRAMID GATE (OPTION A: Live + Shadow Blocks) ===
         // A+ High-Win: ONLY APEX + PROVEN live (once Block #1 has Proven/Apex)
@@ -6334,7 +6341,7 @@
           const exp = getBasketExposure();
           bskValEl.textContent = `${exp.distinctLong}L / ${exp.distinctShort}S Coins (Max 2)`;
           bskValEl.className = (exp.distinctLong >= 2 || exp.distinctShort >= 2) ? "t-amber" : "t-green";
-          bskSubEl.textContent = `Min SL ${(getMinSlPct(pair.id)*100).toFixed(2)}% • TP1 ≥${(ROUND_TRIP_COST_PCT*MIN_TP1_COST_MULT).toFixed(2)}%`;
+          bskSubEl.textContent = `ATR(14): $${fmt(an.atrVal || 0, pair.decimals)} • SL 1.5×–2.2× ATR`;
         }
 
         const panelEl = document.getElementById("confirmedTradePanel");
@@ -6345,7 +6352,7 @@
           waitBoxEl.classList.add("hidden");
           document.getElementById("lvlEntry").textContent = `$${fmt(an.entryLow, pair.decimals)} - $${fmt(an.entryHigh, pair.decimals)}`;
           document.getElementById("lvlSl").textContent = `$${fmt(an.stopLoss, pair.decimals)} (-${an.slPct}%)`;
-          document.getElementById("lvlSlNote").textContent = `Noise-Safe SL • ${an.slAtrBuffer || 0.55}× ATR Buffer`;
+          document.getElementById("lvlSlNote").textContent = `ATR SL (ATR $${fmt(an.atrVal || 0, pair.decimals)} • 1.5×–2.2×)`;
           document.getElementById("lvlTp1").textContent = `$${fmt(an.target1, pair.decimals)} (+${an.tp1Pct}%)`;
           document.getElementById("lvlTp2").textContent = `$${fmt(an.target2, pair.decimals)} (+${an.tp2Pct}%)`;
         } else {
@@ -7033,7 +7040,7 @@
           const recentClosedForPair = state.history.find(
             t => t.pairId === pair.id && t.status !== "ACTIVE" && Number(t.hitTime || t.timestamp || 0) >= twoHoursAgo
           );
-          const levelRef = activeTrade || recentClosedForPair || an || null;
+          const levelRef = activeTrade || recentClosedForPair || (an && an.isConfirmed ? an : null);
 
           let candleMin = Infinity;
           let candleMax = -Infinity;
@@ -7917,13 +7924,13 @@
         if (document.visibilityState === "hidden") {
           savePermanentVault();
         } else if (document.visibilityState === "visible") {
-          state.wakeGuardUntil = Date.now() + 18000;
+          state.wakeGuardUntil = Date.now() + 4000;
           syncBinanceData(false).then(() => runAutoCatchup("Unlock / Reopen"));
         }
       });
 
       window.addEventListener("pageshow", () => {
-        state.wakeGuardUntil = Date.now() + 18000;
+        state.wakeGuardUntil = Date.now() + 4000;
         if (state.isLiveFeed && state.feedMode !== "SIMULATION") {
           runAutoCatchup("Page Reopen");
         }
