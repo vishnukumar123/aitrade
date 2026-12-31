@@ -409,17 +409,54 @@
 
     .ov-p.on-sky { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.38); }
     .ov-p.on-amber { background: rgba(245, 158, 11, 0.16); color: var(--amber-light); border-color: rgba(245, 158, 11, 0.38); }
+    .ov-p.on-pink { background: rgba(244, 114, 182, 0.18); color: #f9a8d4; border-color: rgba(244, 114, 182, 0.45); }
     .ov-p.on-purple { background: rgba(192, 132, 252, 0.16); color: #d8b4fe; border-color: rgba(192, 132, 252, 0.38); }
     .ov-p.on-green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.38); }
 
+    .chart-nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .chart-nav-grp {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .cnav-btn {
+      padding: 3px 7px;
+      border-radius: 7px;
+      border: 1px solid #263247;
+      background: #0b111c;
+      color: #cbd5e1;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cnav-btn:active { transform: scale(0.95); }
+    .cnav-btn.live-warn {
+      background: rgba(249, 115, 22, 0.22);
+      border-color: rgba(249, 115, 22, 0.65);
+      color: #fdba74;
+    }
+
     .chart-stage {
       width: 100%;
-      height: 255px;
+      height: 265px;
       background: #070a0f;
       border: 1px solid #1b2436;
       border-radius: 12px;
       overflow: hidden;
+      position: relative;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
     }
+    .chart-stage:active { cursor: grabbing; }
+    .chart-stage canvas { touch-action: pan-y; }
 
     canvas { display: block; width: 100%; height: 100%; }
 
@@ -492,9 +529,27 @@
       gap: 8px;
     }
 
+    /* Distinct 3-Mode Signal Colors (A+ = Gold, SMC = Cyan/Blue, Fixed = Purple) */
     .verdict-box.buy { background: linear-gradient(135deg, #059669, #10b981); color: #fff; }
     .verdict-box.sell { background: linear-gradient(135deg, #e11d48, #f43f5e); color: #fff; }
+    .verdict-box.mode6-buy { background: linear-gradient(135deg, #b45309 0%, #059669 65%, #10b981 100%); border: 2px solid #f59e0b; color: #fff; box-shadow: 0 0 14px rgba(245,158,11,0.28); }
+    .verdict-box.mode6-sell { background: linear-gradient(135deg, #b45309 0%, #be123c 65%, #f43f5e 100%); border: 2px solid #f59e0b; color: #fff; box-shadow: 0 0 14px rgba(245,158,11,0.28); }
+    .verdict-box.mode5-buy { background: linear-gradient(135deg, #0369a1 0%, #0284c7 55%, #0ea5e9 100%); border: 2px solid #38bdf8; color: #fff; box-shadow: 0 0 14px rgba(56,189,248,0.28); }
+    .verdict-box.mode5-sell { background: linear-gradient(135deg, #075985 0%, #9f1239 62%, #e11d48 100%); border: 2px solid #38bdf8; color: #fff; box-shadow: 0 0 14px rgba(56,189,248,0.28); }
+    .verdict-box.mode3-buy { background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 55%, #9333ea 100%); border: 2px solid #c084fc; color: #fff; box-shadow: 0 0 14px rgba(192,132,252,0.28); }
+    .verdict-box.mode3-sell { background: linear-gradient(135deg, #581c87 0%, #9d174d 62%, #db2777 100%); border: 2px solid #c084fc; color: #fff; box-shadow: 0 0 14px rgba(192,132,252,0.28); }
     .verdict-box.wait { background: #0a0e16; border: 1px solid #253147; color: var(--text); }
+    .verdict-box.wait.m6-wait { border-left: 4px solid #f59e0b; }
+    .verdict-box.wait.m5-wait { border-left: 4px solid #38bdf8; }
+    .verdict-box.wait.m3-wait { border-left: 4px solid #c084fc; }
+
+    /* Mode-colored Solid Badges & Trade Card Left Accent Borders */
+    .b-mode6-solid { background: #f59e0b; color: #070a0f; border: 1px solid #fcd34d; }
+    .b-mode5-solid { background: #0ea5e9; color: #031524; border: 1px solid #7dd3fc; }
+    .b-mode3-solid { background: #a855f7; color: #ffffff; border: 1px solid #d8b4fe; }
+    .hit-card.mode-accent-6 { border-left: 4px solid #f59e0b !important; }
+    .hit-card.mode-accent-5 { border-left: 4px solid #38bdf8 !important; }
+    .hit-card.mode-accent-3 { border-left: 4px solid #c084fc !important; }
 
     .v-title { font-size: 14px; font-weight: 900; }
     .v-sub { font-size: 11px; opacity: 0.92; margin-top: 2px; }
@@ -748,28 +803,28 @@
     <section class="top-mode-pages" aria-label="Strategy Section Pages">
       <button id="modePage6" class="mode-page-tab active-gold" onclick="setStrictness(6)">
         <div class="mp-top">
-          <span class="mp-title">A+ High-Win</span>
-          <span id="mpBadge6" class="badge b-amber mono" style="padding:2px 5px; font-size:9px;">OPEN</span>
+          <span class="mp-title" style="color:#fcd34d;">🏆 A+ High-Win</span>
+          <span id="mpBadge6" class="badge b-mode6-solid mono" style="padding:2px 5px; font-size:9px;">GOLD</span>
         </div>
-        <div class="mp-sub">1.5x Vol • ATR • Retest • S/R</div>
-        <div id="mpBgStatus6" class="mono" style="font-size:9px; color:#fcd34d; font-weight:800; margin-top:2px;">● BG SCAN</div>
+        <div class="mp-sub">Prime 1p–11:30p • S/R Candle</div>
+        <div id="mpBgStatus6" class="mono" style="font-size:9px; color:#fcd34d; font-weight:800; margin-top:2px;">● SESSION SCAN</div>
       </button>
 
       <button id="modePage5" class="mode-page-tab" onclick="setStrictness(5)">
         <div class="mp-top">
-          <span class="mp-title">Balanced SMC</span>
-          <span id="mpBadge5" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">P2</span>
+          <span class="mp-title" style="color:#7dd3fc;">⚡ Balanced SMC</span>
+          <span id="mpBadge5" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">BLUE</span>
         </div>
-        <div class="mp-sub">S/R Touch • 0.20 ATR • VWAP</div>
-        <div id="mpBgStatus5" class="mono" style="font-size:9px; color:#7dd3fc; font-weight:800; margin-top:2px;">● BG SCAN</div>
+        <div class="mp-sub">24×7 • EMA50 • S/R Candle</div>
+        <div id="mpBgStatus5" class="mono" style="font-size:9px; color:#7dd3fc; font-weight:800; margin-top:2px;">● 24×7 SCAN</div>
       </button>
 
       <button id="modePage3" class="mode-page-tab" onclick="setStrictness(3)">
         <div class="mp-top">
-          <span class="mp-title">Fixed 24×7</span>
-          <span id="mpBadge3" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">P3</span>
+          <span class="mp-title" style="color:#d8b4fe;">📐 Fixed 24×7</span>
+          <span id="mpBadge3" class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">PURPLE</span>
         </div>
-        <div class="mp-sub">24×7 • EMA/VWAP • S/R-BB-RSI</div>
+        <div class="mp-sub">24×7 Static • EMA50-BB-RSI</div>
         <div id="mpBgStatus3" class="mono" style="font-size:9px; color:#d8b4fe; font-weight:800; margin-top:2px;">● 24×7 SCAN</div>
       </button>
     </section>
@@ -785,7 +840,7 @@
           </svg>
         </div>
         <div style="min-width:0;">
-          <div class="brand-name">Institutional Benchmark Desk <span class="badge b-gray mono" style="padding:1px 5px; font-size:8.5px; vertical-align:middle;">v12.3</span></div>
+          <div class="brand-name">Institutional Benchmark Desk <span class="badge b-gray mono" style="padding:1px 5px; font-size:8.5px; vertical-align:middle;">v12.4</span></div>
           <div class="live-meta mono" style="flex-wrap:wrap;">
             <span id="feedDot" class="pulse-dot"></span>
             <span id="feedStatusTxt" class="t-amber" style="font-weight:700;">SYNCING FEED</span>
@@ -838,14 +893,30 @@
         <div class="ov-pills">
           <button id="ovEma9" class="ov-p on-sky mono" onclick="toggleOverlay('ema9')">9 EMA</button>
           <button id="ovEma20" class="ov-p on-amber mono" onclick="toggleOverlay('ema20')">20 EMA</button>
+          <button id="ovEma50" class="ov-p on-pink mono" onclick="toggleOverlay('ema50')">50 EMA</button>
           <button id="ovVwap" class="ov-p on-purple mono" onclick="toggleOverlay('vwap')">VWAP</button>
           <button id="ovVol" class="ov-p on-sky mono" onclick="toggleOverlay('volume')">Vol</button>
-          <button id="ovLevels" class="ov-p on-green mono" onclick="toggleOverlay('levels')">S/R Zones</button>
+          <button id="ovLevels" class="ov-p on-green mono" onclick="toggleOverlay('levels')">S/R</button>
           <button id="ovTradeLines" class="ov-p on-green mono" onclick="toggleOverlay('tradeLines')">SL/TP</button>
         </div>
         <div style="display:flex; align-items:center; gap:5px;">
           <span id="liveVwapValBadge" class="badge b-gray mono" style="color:#d8b4fe; border-color:rgba(192,132,252,0.4);">VWAP: $--</span>
           <button class="btn mono" style="padding:4px 8px; font-size:10px;" onclick="syncBinanceData(true)">↻ Sync</button>
+        </div>
+      </div>
+
+      <!-- Interactive Chart Pan & Zoom Controls (Drag / Swipe Chart Left-Right to View History) -->
+      <div class="chart-nav-bar mono">
+        <div class="chart-nav-grp">
+          <button class="cnav-btn" title="Scroll back 20 bars" onclick="panChart(20)">◀◀</button>
+          <button class="cnav-btn" title="Scroll back 6 bars" onclick="panChart(6)">◀</button>
+          <button class="cnav-btn" title="Scroll forward 6 bars" onclick="panChart(-6)">▶</button>
+          <button id="chartLiveSnapBtn" class="cnav-btn" onclick="resetChartView()">⏭ Live</button>
+        </div>
+        <div class="chart-nav-grp">
+          <span id="chartViewHint" style="font-size:9.5px; color:#94a3b8;">Swipe chart ◀▶</span>
+          <button class="cnav-btn" title="Zoom out" onclick="zoomChart(10)">−</button>
+          <button class="cnav-btn" title="Zoom in" onclick="zoomChart(-10)">+</button>
         </div>
       </div>
 
@@ -1161,7 +1232,10 @@
               <div style="font-size:12px; font-weight:900; color:#d8b4fe;">🧪 Historical Candle Backtest (-0.12% Fee)</div>
               <div style="font-size:10px; color:var(--muted);">No-lookahead test on loaded live candles for active coin &amp; mode</div>
             </div>
-            <button class="btn mono" style="padding:5px 9px; font-size:10px; background:rgba(192,132,252,0.22); border-color:rgba(192,132,252,0.5); color:#f3e8ff;" onclick="runQuickCandleBacktest()">▶ Run Backtest</button>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <button class="btn mono" style="padding:5px 8px; font-size:10px; background:rgba(192,132,252,0.22); border-color:rgba(192,132,252,0.5); color:#f3e8ff;" onclick="runQuickCandleBacktest(false)">▶ Current Coin</button>
+              <button class="btn mono" style="padding:5px 8px; font-size:10px; background:rgba(56,189,248,0.18); border-color:rgba(56,189,248,0.45); color:#bae6fd;" onclick="runQuickCandleBacktest(true)">▶ All 4 Coins</button>
+            </div>
           </div>
           <div id="backtestResultBox" class="mono" style="font-size:10px; color:#cbd5e1; margin-top:6px; background:rgba(0,0,0,0.32); padding:7px; border-radius:8px; line-height:1.45;">
             Tap 'Run Backtest' to test current strategy rules candle-by-candle on loaded historical data.
@@ -1485,11 +1559,14 @@
         overlays: {
           ema9: true,
           ema20: true,
+          ema50: true,
           vwap: true,
           volume: true,
           levels: true,
           tradeLines: true
         },
+        chartOffset: 0,        // 0 = Live right edge; >0 = scrolled back N historical candles
+        chartVisibleCount: 44, // Zoom level (20..120 visible candles)
         scanCycles: 0,
         market: {},
         analyses: {},
@@ -1930,7 +2007,11 @@
 
       function buildSituationFingerprint(obj) {
         const dir = (obj.direction || "LONG").toUpperCase();
-        const entryTier = obj.entryType === "RETEST_HOLD" ? "RETEST" : (obj.entryType === "REVERSAL" ? "REVERSAL" : "BREAKOUT");
+        const scType = obj.specialCandleType || (obj.specialCandle && obj.specialCandle.type) || "";
+        const entryTier = obj.entryType === "RETEST_HOLD" ? "RETEST"
+          : (scType === "PIN_BAR" ? "PIN_BAR"
+          : (scType === "ENGULFING" ? "ENGULFING"
+          : (obj.entryType === "REVERSAL" ? "REVERSAL" : "BREAKOUT")));
         const vol = Number(obj.volumeRatio || 1.15);
         const volTier = vol >= 1.50 ? "HIGH_VOL" : (vol >= 1.10 ? "MID_VOL" : "LOW_VOL");
         const srAtr = Number(obj.srAtrRoom || 0.65);
@@ -3458,10 +3539,10 @@
       }
 
       // Single source of truth for auto-trade execution & transparent UI status (NO silent blocks!)
-      function getBtcLeaderBias() {
-        const md = state.market["BTCUSD"];
-        if (!md || !Array.isArray(md.candles) || md.candles.length < 22) return "NEUTRAL";
-        const closed = md.candles.slice(0, -1);
+      function getBtcLeaderBias(overrideCandles = null) {
+        const srcCandles = Array.isArray(overrideCandles) ? overrideCandles : (state.market["BTCUSD"] && state.market["BTCUSD"].candles);
+        if (!Array.isArray(srcCandles) || srcCandles.length < 22) return "NEUTRAL";
+        const closed = srcCandles.slice(0, -1);
         const closes = closed.map(c => c.close);
         const ema9 = calcEMA(closes, 9);
         const ema20 = calcEMA(closes, 20);
@@ -3777,8 +3858,83 @@
         return bullRev.active ? bullRev : empty;
       }
 
-      // MODE 3: Pure Static Fixed 24x7 Mode (NO self-update, NO benchmark, 24x7 Off-Session & Weekend ON, uses EMA 9/20 + VWAP + S/R + Volume + BB + RSI + ATR)
-      function evaluateStaticFixedMode(pair, md) {
+      // === INSTITUTIONAL SPECIAL S/R CONFIRMATION CANDLE DETECTOR ===
+      // Detects: 1) Pin Bar / Liquidity Sweep (Hammer / Shooting Star)
+      //          2) Bullish / Bearish Engulfing
+      //          3) Clean Retest-Hold Body Candle near S/R, broken level, or EMA/VWAP zone
+      function detectSpecialSrCandle(closedBars, isLong, support, resistance, cEma9, cEma20, cVwap, atr, currVolRatio, brokenLevel = null) {
+        const empty = { detected: false, type: "NONE", label: "No Special Candle", shortTag: "", nearZone: false, zoneName: "" };
+        if (!Array.isArray(closedBars) || closedBars.length < 3) return empty;
+        const curr = closedBars[closedBars.length - 1];
+        const prev = closedBars[closedBars.length - 2];
+        const safeAtr = Math.max(atr, curr.close * 0.0004);
+        const rng = Math.max(curr.high - curr.low, curr.close * 0.0004);
+        const body = Math.abs(curr.close - curr.open);
+        const bodyRatio = body / rng;
+        const upWick = (curr.high - Math.max(curr.open, curr.close)) / rng;
+        const loWick = (Math.min(curr.open, curr.close) - curr.low) / rng;
+
+        const srTol = safeAtr * 1.45;
+        const nearSup = Math.abs(curr.low - support) <= srTol || (curr.low <= support && curr.close >= support * 0.9985);
+        const nearRes = Math.abs(curr.high - resistance) <= srTol || (curr.high >= resistance && curr.close <= resistance * 1.0015);
+        const nearBroken = brokenLevel && !isNaN(brokenLevel) && (isLong ? Math.abs(curr.low - brokenLevel) <= srTol : Math.abs(curr.high - brokenLevel) <= srTol);
+        const nearEmaVwap = isLong
+          ? (Math.min(Math.abs(curr.low - cEma9), Math.abs(curr.low - cEma20), Math.abs(curr.low - cVwap)) <= safeAtr * 1.15)
+          : (Math.min(Math.abs(curr.high - cEma9), Math.abs(curr.high - cEma20), Math.abs(curr.high - cVwap)) <= safeAtr * 1.15);
+
+        const nearZone = isLong ? (nearSup || nearBroken || nearEmaVwap) : (nearRes || nearBroken || nearEmaVwap);
+        const zoneName = nearBroken ? "Retest Level" : ((isLong && nearSup) ? "Support" : ((!isLong && nearRes) ? "Resistance" : (nearEmaVwap ? "EMA/VWAP Zone" : "Mid-Air")));
+
+        // 1. Pin Bar / Liquidity Sweep Candle (Hammer at Support / Shooting Star at Resistance)
+        const isBullPin = isLong && loWick >= 0.46 && upWick <= 0.25 && (curr.close >= curr.open || (curr.close - curr.low) / rng >= 0.62);
+        const isBearPin = !isLong && upWick >= 0.46 && loWick <= 0.25 && (curr.close <= curr.open || (curr.high - curr.close) / rng >= 0.62);
+        if (nearZone && (isBullPin || isBearPin)) {
+          return {
+            detected: true,
+            type: "PIN_BAR",
+            label: `${isLong ? "Hammer Pin Bar" : "Shooting Star Pin Bar"} @ ${zoneName}`,
+            shortTag: "🕯️ PIN BAR",
+            nearZone: true,
+            zoneName
+          };
+        }
+
+        // 2. Bullish / Bearish Engulfing Candle
+        const prevOpen = prev.open, prevClose = prev.close;
+        const prevBodyMax = Math.max(prevOpen, prevClose);
+        const prevBodyMin = Math.min(prevOpen, prevClose);
+        const isBullEngulf = isLong && (prevClose < prevOpen) && (curr.close > curr.open) && (curr.close >= prevBodyMax) && (curr.open <= prevBodyMin * 1.001) && bodyRatio >= 0.44 && currVolRatio >= 1.0;
+        const isBearEngulf = !isLong && (prevClose > prevOpen) && (curr.close < curr.open) && (curr.close <= prevBodyMin) && (curr.open >= prevBodyMax * 0.999) && bodyRatio >= 0.44 && currVolRatio >= 1.0;
+        if (nearZone && (isBullEngulf || isBearEngulf)) {
+          return {
+            detected: true,
+            type: "ENGULFING",
+            label: `${isLong ? "Bullish Engulfing" : "Bearish Engulfing"} @ ${zoneName}`,
+            shortTag: "🕯️ ENGULF",
+            nearZone: true,
+            zoneName
+          };
+        }
+
+        // 3. Strong Institutional Rejection / Retest-Hold Body Candle
+        const isBullHold = isLong && (curr.close > curr.open) && bodyRatio >= 0.48 && upWick <= 0.30 && curr.close > prev.high * 0.9996;
+        const isBearHold = !isLong && (curr.close < curr.open) && bodyRatio >= 0.48 && loWick <= 0.30 && curr.close < prev.low * 1.0004;
+        if (nearZone && (isBullHold || isBearHold)) {
+          return {
+            detected: true,
+            type: "RETEST_HOLD",
+            label: `${isLong ? "Bullish Hold Candle" : "Bearish Hold Candle"} @ ${zoneName}`,
+            shortTag: "🎯 HOLD",
+            nearZone: true,
+            zoneName
+          };
+        }
+
+        return { detected: false, type: "NONE", label: nearZone ? `At ${zoneName} — Special candle close pending` : "Price mid-air — S/R ya EMA/VWAP zone ka wait", shortTag: "", nearZone, zoneName };
+      }
+
+      // MODE 3: Pure Static Fixed 24x7 Mode (NO AI/Pyramid tuning, 24x7 ON, uses EMA 9/20/50 + VWAP + S/R + Volume + BB + RSI + ATR)
+      function evaluateStaticFixedMode(pair, md, evalOpts = null) {
         const modeLabel = "Fixed 24×7 (EMA/VWAP + S/R-BB-RSI)";
         const modeShort = "FIXED 24×7";
 
@@ -3792,11 +3948,13 @@
         const allCloses = candles.map(c => c.close);
         const chartEma9 = calcEMA(allCloses, 9);
         const chartEma20 = calcEMA(allCloses, 20);
+        const chartEma50 = calcEMA(allCloses, 50);
         const chartVwap = calcVWAP(candles);
 
         const closes = closedBars.map(c => c.close);
         const ema9Closed = calcEMA(closes, 9);
         const ema20Closed = calcEMA(closes, 20);
+        const ema50Closed = calcEMA(closes, 50);
         const vwapClosed = calcVWAP(closedBars);
         const bbClosed = calcBollinger(closes, 20, 2);
         const atr = calcATR(closedBars, 14);
@@ -3804,6 +3962,7 @@
 
         const cEma9 = ema9Closed[cLen - 1];
         const cEma20 = ema20Closed[cLen - 1];
+        const cEma50 = ema50Closed[cLen - 1];
         const cVwap = vwapClosed[cLen - 1];
         const cBbUpper = bbClosed.upper[cLen - 1];
         const cBbMid = bbClosed.middle[cLen - 1];
@@ -3829,9 +3988,9 @@
         const lowerWickRatio = (Math.min(curr.open, curr.close) - curr.low) / rng;
         const bodyRatio = Math.abs(curr.close - curr.open) / rng;
 
-        // EMA (9/20) + VWAP Trend Alignment
-        const emaBull = cEma9 >= cEma20 * 0.9992 && curr.close >= cEma20 * 0.9992;
-        const emaBear = cEma9 <= cEma20 * 1.0008 && curr.close <= cEma20 * 1.0008;
+        // EMA (9/20/50) + VWAP Trend Alignment
+        const emaBull = cEma9 >= cEma20 * 0.9992 && cEma20 >= cEma50 * 0.9985 && curr.close >= cEma20 * 0.9992;
+        const emaBear = cEma9 <= cEma20 * 1.0008 && cEma20 <= cEma50 * 1.0015 && curr.close <= cEma20 * 1.0008;
         const vwapBull = curr.close >= cVwap * 0.9992 && liveBar.close >= cVwap * 0.9992;
         const vwapBear = curr.close <= cVwap * 1.0008 && liveBar.close <= cVwap * 1.0008;
 
@@ -3931,8 +4090,8 @@
 
         const rules = [
           {
-            title: "1. EMA (9/20) & VWAP Alignment (Fixed)",
-            detail: `9 EMA $${fmt(cEma9, pair.decimals)} • 20 EMA $${fmt(cEma20, pair.decimals)} • VWAP $${fmt(cVwap, pair.decimals)}`,
+            title: "1. EMA (9/20/50) & VWAP Stack (Fixed)",
+            detail: `9E $${fmt(cEma9, pair.decimals)} • 20E $${fmt(cEma20, pair.decimals)} • 50E $${fmt(cEma50, pair.decimals)} • VWAP $${fmt(cVwap, pair.decimals)}`,
             pass: c1
           },
           {
@@ -3973,7 +4132,8 @@
         const winProb = Math.max(42, Math.min(86, 46 + score * 5));
 
         // 24x7 Session Handling — Mode 3 NEVER blocks Off-Session or Weekends!
-        const nowIstDate = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+        const refNowMs = (evalOpts && evalOpts.nowMs) ? Number(evalOpts.nowMs) : Date.now();
+        const nowIstDate = new Date(new Date(refNowMs).toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
         const istDay = nowIstDate.getDay();
         const istHour = nowIstDate.getHours();
         const istMin = nowIstDate.getMinutes();
@@ -3986,7 +4146,8 @@
         const avgRange = closedBars.slice(-20).reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / Math.max(1, closedBars.slice(-20).length);
         const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low);
         const moveRatio = latestRange / Math.max(avgRange, liveBar.close * 0.0003);
-        const btcBiasM3 = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias() : "NEUTRAL";
+        const btcBiasM3 = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias(evalOpts && evalOpts.btcCandlesOverride) : "NEUTRAL";
+        const specialCandleM3 = detectSpecialSrCandle(closedBars, isLong, support, resistance, cEma9, cEma20, cVwap, atr, currVolRatio, null);
         const btcConflictBlocked = false; // Mode 3 Fixed 24x7 trades each coin's own setup independently
         const hasRealMovement = moveRatio >= 0.68;
         const isConfirmed = (hasRealMovement && c1 && c2 && c3 && c4 && c5 && c6 && c7);
@@ -4090,8 +4251,12 @@
           volumeRatio: Number(maxVolRatio.toFixed(2)),
           srAtrRoom: Number(((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)).toFixed(2)),
           emaStretchAtr: Number((Math.abs(entry - cEma9) / Math.max(atr, entry * 0.0005)).toFixed(2)),
+          specialCandle: specialCandleM3,
+          specialCandleType: specialCandleM3.type,
+          sessionBlocked: false,
           ema9: chartEma9,
           ema20: chartEma20,
+          ema50: chartEma50,
           vwapArr: chartVwap,
           candleTime: curr.time,
           rules,
@@ -4455,9 +4620,9 @@
         };
       }
 
-      function evaluatePair(pair, md, modeStrictness = state.strictness) {
+      function evaluatePair(pair, md, modeStrictness = state.strictness, evalOpts = null) {
         const isAPlus = modeStrictness >= 6;
-        const modeLabel = isAPlus ? "A+ High-Win (6/7)" : "Balanced SMC (5/7)";
+        const modeLabel = isAPlus ? "A+ High-Win (Prime Session)" : "Balanced SMC (24×7)";
         const modeShort = isAPlus ? "A+ 6/7" : "SMC 5/7";
 
         const candles = md.candles;
@@ -4471,17 +4636,20 @@
         const allCloses = candles.map(c => c.close);
         const chartEma9 = calcEMA(allCloses, 9);
         const chartEma20 = calcEMA(allCloses, 20);
+        const chartEma50 = calcEMA(allCloses, 50);
         const chartVwap = calcVWAP(candles);
 
         const closes = closedBars.map(c => c.close);
         const ema9 = calcEMA(closes, 9);
         const ema20 = calcEMA(closes, 20);
+        const ema50 = calcEMA(closes, 50);
         const vwapArr = calcVWAP(closedBars);
         const atr = calcATR(closedBars, 14);
         const rsi = calcRSI(closes, 14);
 
         const cEma9 = ema9[cLen - 1];
         const cEma20 = ema20[cLen - 1];
+        const cEma50 = ema50[cLen - 1];
         const cVwap = vwapArr[cLen - 1];
         const prevVwap = vwapArr[Math.max(0, cLen - 2)];
 
@@ -4524,9 +4692,11 @@
         const sweptLow = recent6.some(c => c.low <= swingLow * 1.002) || curr.close > cEma20;
         const sweptHigh = recent6.some(c => c.high >= swingHigh * 0.998) || curr.close < cEma20;
 
-        // 4. Direction Selection & Effective Macro Trend
-        const bullStack = cEma9 >= cEma20 * 0.999 && (curr.close >= cEma20 * 0.999 || curr.close >= cVwap * 0.999);
-        const bearStack = cEma9 <= cEma20 * 1.001 && (curr.close <= cEma20 * 1.001 || curr.close <= cVwap * 1.001);
+        // 4. Direction Selection & Effective Macro Trend (EMA 9 / 20 / 50 Institutional Stack)
+        const ema50Bull = cEma20 >= cEma50 * 0.9988 && curr.close >= cEma50 * 0.9988;
+        const ema50Bear = cEma20 <= cEma50 * 1.0012 && curr.close <= cEma50 * 1.0012;
+        const bullStack = cEma9 >= cEma20 * 0.999 && ema50Bull && (curr.close >= cEma20 * 0.999 || curr.close >= cVwap * 0.999);
+        const bearStack = cEma9 <= cEma20 * 1.001 && ema50Bear && (curr.close <= cEma20 * 1.001 || curr.close <= cVwap * 1.001);
 
         // HTF Bullish if 4H is bullish OR 1H + 5m EMA/VWAP cleanly flipped bullish (catches big V-reversals!)
         const macroBull = macro4hBull || (trend1hBull && bullStack && curr.close >= cVwap * 0.9992);
@@ -4588,6 +4758,19 @@
         }
         const exhaustionInfo = detectExhaustionAndStreaks(closedBars, curr, atr, isLong);
         const exhaustionBlocked = !isReversalConfirmed && exhaustionInfo.blocked;
+        const specialCandle = detectSpecialSrCandle(
+          closedBars,
+          isLong,
+          support,
+          resistance,
+          cEma9,
+          cEma20,
+          cVwap,
+          atr,
+          currVolRatio,
+          (retestInfo && retestInfo.brokenLevel) ? retestInfo.brokenLevel : null
+        );
+        const hasSpecialCandle = Boolean(specialCandle && specialCandle.detected);
 
         // 6. EXPLICIT BREAKOUT CANDLE CLOSE & FAKE BREAKOUT DETECTION (WITH EXACT KARAN)
         const minBodyReq = isAPlus ? 0.38 : 0.36;
@@ -4703,7 +4886,10 @@
         const extremeBottomBlocked = !isLong && eqPct < 6 && !openSkyDown && !bearStack;
         const extremeTopBlocked = isLong && eqPct > 94 && !openSkyUp && !bullStack;
         const blockedByZone = extremeBottomBlocked || extremeTopBlocked;
-        const rsiSweetSpot = isLong ? (rsi >= 38 && rsi <= 84) : (rsi >= 16 && rsi <= 62);
+        // Institutional RSI Momentum Sweet Spot (Avoids dead 48-52 chop & overbought/oversold chase)
+        const rsiSweetSpot = isAPlus
+          ? (isLong ? (rsi >= 52 && rsi <= 68) : (rsi >= 32 && rsi <= 48))
+          : (isLong ? (rsi >= 50 && rsi <= 70) : (rsi >= 30 && rsi <= 50));
 
         const holdsFollowThrough = isAPlus
           ? (
@@ -4761,15 +4947,16 @@
         const tp2Pct = Number(((Math.abs(target2 - entry) / entry) * 100).toFixed(2));
         const costRewardOk = tp1Pct >= (ROUND_TRIP_COST_PCT * MIN_TP1_COST_MULT) && tp1Pct >= slPct * 1.40;
 
-        const r1 = isReversalConfirmed ? true : (isLong ? macroBull : macroBear);
-        const r2 = isReversalConfirmed ? true : vwapAligned;
+        const emaStackAligned = isLong ? bullStack : bearStack;
+        const r1 = isLong ? (macroBull && ema50Bull) : (macroBear && ema50Bear);
+        const r2 = vwapAligned && emaStackAligned;
         const r3 = srRoomClear && !blockedByZone;
-        const r4 = isReversalConfirmed
-          ? true
-          : (!fakeBreakoutDetected && (isAPlus
-              ? (doubleConfirmState === "CONFIRMED" || doubleConfirmState === "RETEST_CONFIRMED")
-              : (currCleanBreakoutClose && closeMarginInfo.passedSmc)));
-        const r5 = isReversalConfirmed || isRetestEntry || (isLong ? (sweptLow || bullFvg || bullStack) : (sweptHigh || bearFvg || bearStack));
+        const r4 = !fakeBreakoutDetected && (
+          isRetestEntry ||
+          hasSpecialCandle ||
+          (!isAPlus && currCleanBreakoutClose && closeMarginInfo.passedSmc)
+        );
+        const r5 = isRetestEntry || hasSpecialCandle || (isLong ? (sweptLow || bullFvg) : (sweptHigh || bearFvg));
         const effVolRatioForRule = isReversalConfirmed ? Math.max(maxVolRatio, reversalInfo.sweepVolRatio) : (isRetestEntry ? retestInfo.brkVolRatio : maxVolRatio);
         const r6 = isAPlus ? (effVolRatioForRule >= (isReversalConfirmed ? 1.30 : 1.50)) : (effVolRatioForRule >= 1.15);
         const r7 = rsiSweetSpot && !isOverextended && !exhaustionBlocked && costRewardOk && slPct <= 3.0;
@@ -4815,17 +5002,13 @@
 
         const rules = [
           {
-            title: isReversalConfirmed ? "1. 🔄 4-Step Trend Reversal Override" : "1. HTF (4H / 1H) Trend Alignment",
-            detail: isReversalConfirmed
-              ? reversalInfo.reason
-              : (isLong
-                  ? (macro4hBull ? "4H + 1H Trend Bullish" : (macroBull ? "1H Bullish Reversal Above VWAP" : "HTF Bearish — Waiting"))
-                  : (macro4hBear ? "4H + 1H Trend Bearish" : (macroBear ? "1H Bearish Reversal Below VWAP" : "HTF Bullish — Waiting"))),
+            title: "1. HTF (4H/1H) & 50 EMA Baseline",
+            detail: `${isLong ? (macroBull ? "HTF Bullish" : "HTF Bearish") : (macroBear ? "HTF Bearish" : "HTF Bullish")} • 50 EMA $${fmt(cEma50, pair.decimals)}`,
             pass: r1
           },
           {
-            title: "2. Session VWAP & Price Structure",
-            detail: `Close $${fmt(curr.close, pair.decimals)} • VWAP $${fmt(cVwap, pair.decimals)}`,
+            title: "2. EMA (9/20/50) Stack & Session VWAP",
+            detail: `9E $${fmt(cEma9, pair.decimals)} • 20E $${fmt(cEma20, pair.decimals)} • VWAP $${fmt(cVwap, pair.decimals)}`,
             pass: r2
           },
           {
@@ -4842,8 +5025,10 @@
             pass: r3
           },
           {
-            title: isReversalConfirmed ? "4. Sweep + EMA/VWAP Reclaim Shift" : (isAPlus ? "4. ATR Margin (0.30×) + Retest / Anti-Spike" : "4. ATR Close Margin (0.20×) & Fakeout Guard"),
-            detail: isReversalConfirmed ? `✓ Swept $${fmt(reversalInfo.sweepLevel, pair.decimals)} (${reversalInfo.wickPct}% wick) + Reclaimed` : rule4Detail,
+            title: "4. S/R Special Candle (Pin Bar / Engulfing / Retest)",
+            detail: fakeBreakoutDetected
+              ? `🚫 ${fakeBreakoutTag}: ${fakeBreakoutReason}`
+              : (hasSpecialCandle ? `✓ ${specialCandle.label}` : (isRetestEntry ? rule4Detail : `${specialCandle.label} • ${rule4Detail}`)),
             pass: r4
           },
           {
@@ -4873,8 +5058,11 @@
           ? (isLong ? (curr.close >= cVwap * 0.9992 && liveBar.close >= cVwap * 0.9992 && cEma9 >= cEma20 * 0.9988) : (curr.close <= cVwap * 1.0008 && liveBar.close <= cVwap * 1.0008 && cEma9 <= cEma20 * 1.0012))
           : vwapAligned;
 
-        // Session Timing + Weekend Guard (IST)
-        const nowIstDate = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+        // Session Timing + Weekend Guard (IST) — Time-synced for Backtest!
+        // Mode 1 (A+ High-Win): Prime EU/US Session ONLY (1:00p–11:30p IST, Sat/Sun Off)
+        // Mode 2 (Balanced SMC): 24x7 Active
+        const refNowMs = (evalOpts && evalOpts.nowMs) ? Number(evalOpts.nowMs) : Date.now();
+        const nowIstDate = new Date(new Date(refNowMs).toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
         const istDay = nowIstDate.getDay();
         const istHour = nowIstDate.getHours();
         const istMin = nowIstDate.getMinutes();
@@ -4883,15 +5071,17 @@
 
         const inEuroSession = (istHour >= 13 && istHour < 18) || (istHour === 18 && istMin < 30);
         const inUsSession = ((istHour === 18 && istMin >= 30) || (istHour >= 19 && istHour < 23) || (istHour === 23 && istMin <= 30));
-        const isPrimeSession = (inEuroSession || inUsSession);
+        const isPrimeSession = !isWeekend && (inEuroSession || inUsSession);
+        const sessionBlocked = isAPlus && !isPrimeSession;
 
-        const sessionName = isWeekend
-          ? `${dayLabel} (Weekend Off)`
+        const baseSessionTxt = isWeekend
+          ? `${dayLabel} (Weekend)`
           : inUsSession
             ? "US Session (6:30p–11:30p IST)"
             : inEuroSession
               ? "Europe Session (1:00p–6:30p IST)"
               : "Off-Session (1:00p–11:30p IST)";
+        const sessionName = isAPlus ? baseSessionTxt : `24×7 Active (${isWeekend ? dayLabel : (inUsSession ? "US" : (inEuroSession ? "EU" : "Off-Sess"))})`;
 
         const avgRange = closedBars.slice(-20).reduce((acc, c) => acc + Math.max(c.high - c.low, c.close * 0.0004), 0) / Math.max(1, closedBars.slice(-20).length);
         const latestRange = Math.max(liveBar.high - liveBar.low, curr.high - curr.low, prev.high - prev.low);
@@ -5030,6 +5220,7 @@
         const currSitFp = buildSituationFingerprint({
           direction,
           entryType,
+          specialCandleType: specialCandle.type,
           volumeRatio: maxVolRatio,
           srAtrRoom: Number(((isLong ? distToRes : distToSup) / Math.max(atr, entry * 0.0004)).toFixed(2)),
           mtfAligned,
@@ -5064,45 +5255,43 @@
 
         const smcPriorityBoost = (!isAPlus && wlCodes.length > 0 && ((wlCodes.includes("HIGH_VOL_CLEAN") && maxVolRatio >= 1.30) || (wlCodes.includes("FULL_MTF_CVD") && mtfAligned && cvdAligned))) ? 5 : 0;
         const effectiveSniperScore = Math.min(100, sniperScore + smcPriorityBoost);
-        // BTC Market-Leader Alignment Filter (Alts won't fight clear BTC direction)
-        const btcLeaderBias = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias() : "NEUTRAL";
-        const btcConflictBlocked = !isReversalConfirmed && ((btcLeaderBias === "BULL" && !isLong) || (btcLeaderBias === "BEAR" && isLong));
+        // BTC Market-Leader Alignment Filter (Time-synced for Backtest too)
+        const btcLeaderBias = (pair.id === "ETHUSD" || pair.id === "SOLUSD") ? getBtcLeaderBias(evalOpts && evalOpts.btcCandlesOverride) : "NEUTRAL";
+        const btcConflictBlocked = (btcLeaderBias === "BULL" && !isLong) || (btcLeaderBias === "BEAR" && isLong);
 
-        // Reversal must STILL pass clean body close, no fakeout/SL-hunt, room, fees, and score floor (NO blind bypass!)
-        const revCleanHold = isReversalConfirmed &&
-          !fakeBreakoutDetected &&
-          !slHuntingActive &&
-          !isOverextended &&
-          srRoomClear &&
-          costRewardOk &&
-          bodyRatio >= 0.36 &&
-          (isLong ? (curr.close > curr.open && liveBar.close >= Math.min(cEma9, cVwap) * 0.999) : (curr.close < curr.open && liveBar.close <= Math.max(cEma9, cVwap) * 1.001));
-
-        const aPlusConfirmOk = revCleanHold || (doubleConfirmState === "RETEST_CONFIRMED") || (doubleConfirmState === "CONFIRMED" && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded);
+        // Institutional Core Confirmation (Zero Bypass: EMA 9/20/50 + VWAP + RSI + S/R Special Candle + Session for A+)
+        const aPlusTriggerOk = (
+          isRetestEntry ||
+          (hasSpecialCandle && !spikeWaitForRetest && maxVolRatio >= minVolNeeded) ||
+          (doubleConfirmState === "CONFIRMED" && hasSpecialCandle && closeMarginOk && !spikeWaitForRetest && maxVolRatio >= minVolNeeded)
+        );
+        const smcTriggerOk = (
+          hasSpecialCandle ||
+          (currCleanBreakoutClose && closeMarginInfo.passedSmc && maxVolRatio >= minVolNeeded)
+        );
 
         const highProfitQuality = isAPlus
-          ? (srRoomClear && !isOverextended && !exhaustionBlocked && costRewardOk && aPlusConfirmOk && (revCleanHold || strictVwapCross) && (mtf1hAligned || mtf15Aligned || oiCvdAligned || revCleanHold))
-          : (costRewardOk && !exhaustionBlocked && !regimeChopBlocked && (revCleanHold || (maxVolRatio >= minVolNeeded && currCleanBreakoutClose && closeMarginInfo.passedSmc)));
+          ? (!sessionBlocked && srRoomClear && !isOverextended && !exhaustionBlocked && costRewardOk && rsiSweetSpot && emaStackAligned && strictVwapCross && aPlusTriggerOk && (mtf1hAligned || mtf15Aligned || oiCvdAligned))
+          : (srRoomClear && !isOverextended && !exhaustionBlocked && !regimeChopBlocked && costRewardOk && rsiSweetSpot && vwapAligned && smcTriggerOk);
 
         const baseTechReady = (
+          !sessionBlocked &&
           !exhaustionBlocked &&
           !regimeChopBlocked &&
           !btcConflictBlocked &&
           costRewardOk &&
+          rsiSweetSpot &&
           !fakeBreakoutDetected &&
           !slHuntingActive &&
           !isOverextended &&
-          effectiveSniperScore >= (revCleanHold ? Math.max(58, minSniperReq - 6) : minSniperReq) &&
+          effectiveSniperScore >= minSniperReq &&
           score >= modeStrictness &&
-          winProb >= (revCleanHold ? Math.max(60, effMinWinProb - 4) : effMinWinProb) &&
-          (revCleanHold || holdsFollowThrough) &&
-          (revCleanHold || !spikeWaitForRetest) &&
-          (revCleanHold || closeMarginOk) &&
+          winProb >= effMinWinProb &&
           srRoomClear &&
           !blockedByZone &&
-          (revCleanHold || vwapAligned) &&
-          (revCleanHold || macroAligned) &&
-          (isAPlus ? aPlusConfirmOk : (revCleanHold || (currCleanBreakoutClose && closeMarginInfo.passedSmc)))
+          vwapAligned &&
+          macroAligned &&
+          (isAPlus ? (emaStackAligned && aPlusTriggerOk) : smcTriggerOk)
         );
 
         const techSetupReady = baseTechReady && !effectiveLossDnaBlock;
@@ -5111,7 +5300,7 @@
           highProfitQuality &&
           techSetupReady &&
           hasRealMovement &&
-          (revCleanHold || strictVwapCross)
+          strictVwapCross
         );
 
         // Shadow tracks setups blocked by Pyramid/Loss-DNA OR near-confirmed technical setups
@@ -5180,6 +5369,10 @@
           atrVal: Number(atr || 0),
           btcConflictBlocked,
           btcLeaderBias,
+          is24x7Mode: !isAPlus,
+          sessionBlocked,
+          specialCandle,
+          specialCandleType: specialCandle.type,
           retestInfo,
           spikeWaitForRetest,
           currRangeRatio: Number(currRangeRatio.toFixed(2)),
@@ -5219,6 +5412,7 @@
           emaStretchAtr: Number(emaStretch.toFixed(2)),
           ema9: chartEma9,
           ema20: chartEma20,
+          ema50: chartEma50,
           vwapArr: chartVwap,
           candleTime: curr.time,
           rules,
@@ -5432,6 +5626,8 @@
           isLnyOverlap: Boolean(an.isLnyOverlap),
           marketRegime: an.marketRegime || "BALANCED",
           entryType: an.entryType || "BREAKOUT",
+          specialCandleType: an.specialCandleType || (an.specialCandle && an.specialCandle.type) || "NONE",
+          specialCandleTag: (an.specialCandle && an.specialCandle.shortTag) || "",
           pyramidTier: an.pyramidTier || "TESTING",
           pyramidPriorityScore: Number(an.pyramidPriorityScore || 0),
           entryBarTime: Number(an.liveBarTime || Date.now()),
@@ -5887,14 +6083,18 @@
           const chgCls = chg >= 0 ? "t-green" : "t-red";
           const sign = chg >= 0 ? "+" : "";
 
+          const mCur = Number(state.strictness || 6);
+          const mBorder = mCur >= 6 ? "#f59e0b" : (mCur === 5 ? "#38bdf8" : "#c084fc");
+          const mIcon = mCur >= 6 ? "🏆" : (mCur === 5 ? "⚡" : "📐");
+          const mBadgeSolid = mCur >= 6 ? "b-mode6-solid" : (mCur === 5 ? "b-mode5-solid" : "b-mode3-solid");
           let badgeHtml = `<span class="badge b-gray mono">SCAN</span>`;
           if (an) {
             if (an.isConfirmed) {
               badgeHtml = an.isLong
-                ? `<span class="badge b-green-solid mono">▲ BUY • ${an.winProb}%</span>`
-                : `<span class="badge b-red-solid mono">▼ SELL • ${an.winProb}%</span>`;
+                ? `<span class="badge ${mBadgeSolid} mono">${mIcon} ▲ BUY • ${an.winProb}%</span>`
+                : `<span class="badge ${mBadgeSolid} mono">${mIcon} ▼ SELL • ${an.winProb}%</span>`;
             } else {
-              badgeHtml = `<span class="badge b-amber mono">⏳ WAIT • ${an.winProb}%</span>`;
+              badgeHtml = `<span class="badge b-gray mono" style="border-color:${mBorder}; color:${mBorder};">⏳ WAIT • ${an.winProb}%</span>`;
             }
           }
 
@@ -6034,40 +6234,54 @@
           }
         }
 
-        // Trade Confirmation Verdict Banner
+        // Trade Confirmation Verdict Banner (Distinct 3-Mode Colors: Gold = A+, Blue = SMC, Purple = Fixed)
         const banner = document.getElementById("directionBanner");
+        const mModeId = Number(an.modeStrictness || state.strictness || 6);
+        const mPillCls = mModeId >= 6 ? "b-mode6-solid" : (mModeId === 5 ? "b-mode5-solid" : "b-mode3-solid");
+        const mTagLabel = mModeId >= 6 ? "🏆 A+ GOLD" : (mModeId === 5 ? "⚡ SMC BLUE" : "📐 FIXED PURPLE");
+        const scTagTxt = (an.specialCandle && an.specialCandle.detected) ? ` • ${an.specialCandle.shortTag}` : "";
         if (an.isConfirmed) {
           const isRet = an.entryType === "RETEST_HOLD";
-          const isRev = an.entryType === "REVERSAL";
           const guard = getEntryGuardStatus(an);
           const guardNoteHtml = (!guard.canExecute && guard.reason)
             ? `<div style="margin-top:5px; padding:4px 7px; border-radius:7px; background:rgba(0,0,0,0.34); font-size:10.5px; font-weight:800; color:#fef08a;">${guard.shortTag}: ${guard.reason}</div>`
             : "";
+          const mClsPrefix = mModeId >= 6 ? "mode6" : (mModeId === 5 ? "mode5" : "mode3");
           if (an.isLong) {
-            banner.className = "verdict-box buy";
+            banner.className = `verdict-box ${mClsPrefix}-buy`;
             banner.innerHTML = `
               <div>
-                <div class="v-title">${isRev ? "▲ 🔄 REVERSAL BUY / LONG" : (isRet ? "▲ 🎯 A+ RETEST BUY / LONG" : "▲ CONFIRMED BUY / LONG")} (${an.winProb}% Win)</div>
-                <div class="v-sub">${isRev ? `${an.reversalInfo.reason} • Safe SL (${an.slAtrBuffer}× ATR)` : (isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Green (Buy) lagayein")}</div>
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:2px;">
+                  <span class="badge ${mPillCls} mono" style="padding:1px 6px; font-size:9px;">${mTagLabel}</span>
+                  ${scTagTxt ? `<span class="badge mono" style="background:rgba(0,0,0,0.32); color:#fff; padding:1px 5px; font-size:9px;">${an.specialCandle.shortTag}</span>` : ""}
+                </div>
+                <div class="v-title">${isRet ? "▲ 🎯 RETEST BUY / LONG" : "▲ CONFIRMED BUY / LONG"} (${an.winProb}% Win)</div>
+                <div class="v-sub">${(an.specialCandle && an.specialCandle.detected) ? `${an.specialCandle.label} • EMA 9/20/50 + VWAP + ATR SL` : "EMA 9/20/50 + VWAP + S/R Confirmed • BUY lagayein"}</div>
                 ${guardNoteHtml}
               </div>
-              <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${guard.canExecute ? `${an.score}/7` : guard.shortTag}</span>
+              <span class="badge mono" style="background:rgba(0,0,0,0.34); color:#fff;">${guard.canExecute ? `${an.score}/7` : guard.shortTag}</span>
             `;
           } else {
-            banner.className = "verdict-box sell";
+            banner.className = `verdict-box ${mClsPrefix}-sell`;
             banner.innerHTML = `
               <div>
-                <div class="v-title">${isRev ? "▼ 🔄 REVERSAL SELL / SHORT" : (isRet ? "▼ 🎯 A+ RETEST SELL / SHORT" : "▼ CONFIRMED SELL / SHORT")} (${an.winProb}% Win)</div>
-                <div class="v-sub">${isRev ? `${an.reversalInfo.reason} • Safe SL (${an.slAtrBuffer}× ATR)` : (isRet ? `Retest Hold $${fmt(an.retestInfo.brokenLevel, pair.decimals)} + Brk Vol ${an.retestInfo.brkVolRatio}x • Safe SL (${an.slAtrBuffer}× ATR)` : "Candle Close Margin + S/R Clear + VWAP Confirmed • Red (Sell) lagayein")}</div>
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:2px;">
+                  <span class="badge ${mPillCls} mono" style="padding:1px 6px; font-size:9px;">${mTagLabel}</span>
+                  ${scTagTxt ? `<span class="badge mono" style="background:rgba(0,0,0,0.32); color:#fff; padding:1px 5px; font-size:9px;">${an.specialCandle.shortTag}</span>` : ""}
+                </div>
+                <div class="v-title">${isRet ? "▼ 🎯 RETEST SELL / SHORT" : "▼ CONFIRMED SELL / SHORT"} (${an.winProb}% Win)</div>
+                <div class="v-sub">${(an.specialCandle && an.specialCandle.detected) ? `${an.specialCandle.label} • EMA 9/20/50 + VWAP + ATR SL` : "EMA 9/20/50 + VWAP + S/R Confirmed • SELL lagayein"}</div>
                 ${guardNoteHtml}
               </div>
-              <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">${guard.canExecute ? `${an.score}/7` : guard.shortTag}</span>
+              <span class="badge mono" style="background:rgba(0,0,0,0.34); color:#fff;">${guard.canExecute ? `${an.score}/7` : guard.shortTag}</span>
             `;
           }
         } else {
-          banner.className = "verdict-box wait";
-          const scheduleTxt = "Trade Time: Europe (1:00 PM–6:30 PM IST) & US Session (6:30 PM–11:30 PM IST)";
-          const reason = an.lossDnaBlockedReason
+          banner.className = `verdict-box wait ${mModeId >= 6 ? "m6-wait" : (mModeId === 5 ? "m5-wait" : "m3-wait")}`;
+          const scheduleTxt = "A+ Trade Time: Europe (1:00 PM–6:30 PM IST) & US Session (6:30 PM–11:30 PM IST), Sat/Sun Off";
+          const reason = an.sessionBlocked
+            ? `🕒 ${scheduleTxt} • Abhi: ${an.sessionName} (SMC & Fixed 24×7 chal rahe hain)`
+            : an.lossDnaBlockedReason
             ? `🛡️ ${an.lossDnaBlockedReason} (Loss-prone setup auto-blocked)`
             : an.btcConflictBlocked
               ? `🛡️ BTC Leader Conflict: BTC ${an.btcLeaderBias === "BULL" ? "Bullish" : "Bearish"} hai — opposite ${an.pairLabel} ${an.direction} trade blocked`
@@ -6131,8 +6345,8 @@
         }
         if (sessHintEl) {
           sessHintEl.textContent = an.is24x7Mode
-            ? "Mode 3: 24×7 Active (Off-Session + Weekend ON • EMA/VWAP)"
-            : "Trade Time: EU 1:00p–6:30p, US 6:30p–11:30p IST • Sat/Sun Avoid";
+            ? `${an.modeShort}: 24×7 Active (Off-Session + Weekend ON • EMA 9/20/50)`
+            : "A+ Mode: Sirf EU/US Prime (1:00p–11:30p IST) • Sat/Sun Off";
         }
 
         const slHuntValEl = document.getElementById("slHuntVal");
@@ -6390,21 +6604,23 @@
         const usd = (state.capital * pnl) / 100;
         const pnlCls = pnl >= 0 ? "t-green" : "t-red";
         const mStrictNum = Number(tr.modeStrictness || 6);
-        const mBadgeCls = mStrictNum >= 6 ? "b-amber" : (mStrictNum === 5 ? "b-sky" : "b-gray");
-        const mBadgeStyle = mStrictNum <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;";
+        const mAccentCls = mStrictNum >= 6 ? "mode-accent-6" : (mStrictNum === 5 ? "mode-accent-5" : "mode-accent-3");
+        const mBadgeCls = mStrictNum >= 6 ? "b-mode6-solid" : (mStrictNum === 5 ? "b-mode5-solid" : "b-mode3-solid");
+        const mIconTxt = mStrictNum >= 6 ? "🏆 " : (mStrictNum === 5 ? "⚡ " : "📐 ");
         const mShortTxt = tr.modeShort || (mStrictNum >= 6 ? "A+ 6/7" : (mStrictNum === 5 ? "SMC 5/7" : "FIXED 24×7"));
-        const retestTag = tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "");
+        const scTag = tr.specialCandleTag ? `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px; color:#fef08a;">${tr.specialCandleTag}</span>` : "";
+        const retestTag = tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : scTag;
         const pyrM = (tr.pyramidTier && PYR_TIER_META[tr.pyramidTier]) ? PYR_TIER_META[tr.pyramidTier] : null;
         const pyrBadge = (mStrictNum > 3 && pyrM && state.pyramid && state.pyramid.blocks.length >= 1) ? `<span class="badge ${pyrM.cls} mono" style="padding:2px 5px; font-size:9px;">${pyrM.label}</span>` : "";
-        const srcTag = `<span class="badge ${mBadgeCls} mono" style="${mBadgeStyle}">${mShortTxt}</span>` + pyrBadge + retestTag + ((tr.source || "SYSTEM") === "SYSTEM"
+        const srcTag = `<span class="badge ${mBadgeCls} mono" style="padding:2px 5px; font-size:9px;">${mIconTxt}${mShortTxt}</span>` + pyrBadge + retestTag + ((tr.source || "SYSTEM") === "SYSTEM"
           ? ``
           : `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px;">MANUAL</span>`);
         const statusBadge = tr.status === "TP1_HIT"
-          ? `${srcTag}<span class="badge b-green mono">🎯 TP1 HIT • TP2 RUNNING</span>`
-          : `${srcTag}<span class="badge b-sky mono">⏳ ACTIVE • LIVE</span>`;
+          ? `${srcTag}<span class="badge b-green mono">🎯 TP1 HIT</span>`
+          : `${srcTag}<span class="badge b-sky mono">⏳ LIVE</span>`;
 
         return `
-          <div class="hit-card active-run">
+          <div class="hit-card active-run ${mAccentCls}">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
               <div style="display:flex; align-items:center; gap:5px;">
                 <span class="badge ${tr.direction === "LONG" ? "b-green-solid" : "b-red-solid"} mono">${tr.direction}</span>
@@ -6461,16 +6677,23 @@
           outcomeLine = `Stop Loss Hit at $${fmt(tr.hitPrice || tr.stopLoss, tr.decimals)}`;
         }
 
+        const cmNum = Number(tr.modeStrictness || 6);
+        const cmAccent = cmNum >= 6 ? "mode-accent-6" : (cmNum === 5 ? "mode-accent-5" : "mode-accent-3");
+        const cmBadgeCls = cmNum >= 6 ? "b-mode6-solid" : (cmNum === 5 ? "b-mode5-solid" : "b-mode3-solid");
+        const cmIcon = cmNum >= 6 ? "🏆 " : (cmNum === 5 ? "⚡ " : "📐 ");
+        const cmShort = tr.modeShort || (cmNum >= 6 ? "A+ 6/7" : (cmNum === 5 ? "SMC 5/7" : "FIXED 24×7"));
+        const cScTag = tr.specialCandleTag ? `<span class="badge b-gray mono" style="padding:2px 5px; font-size:9px; color:#fef08a;">${tr.specialCandleTag}</span>` : "";
+
         return `
-          <div class="${boxCls}">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <div class="${boxCls} ${cmAccent}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
               <div style="display:flex; align-items:center; gap:5px;">
                 <span class="badge ${tr.direction === "LONG" ? "b-green-solid" : "b-red-solid"} mono">${tr.direction}</span>
                 <span style="font-size:13px; font-weight:800; color:#fff;">${tr.pairLabel}</span>
                 <span class="mono" style="font-size:10px; color:var(--muted);">(${tr.timeframe})</span>
               </div>
-              <div style="display:flex; align-items:center; gap:5px;">
-                <span class="badge ${Number(tr.modeStrictness || 6) >= 6 ? "b-amber" : (Number(tr.modeStrictness || 6) === 5 ? "b-sky" : "b-gray")} mono" style="${Number(tr.modeStrictness || 6) <= 3 ? "padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border-color:rgba(192,132,252,0.5);" : "padding:2px 5px; font-size:9px;"}">${tr.modeShort || (Number(tr.modeStrictness || 6) >= 6 ? "A+ 6/7" : (Number(tr.modeStrictness || 6) === 5 ? "SMC 5/7" : "FIXED 24×7"))}</span>${(Number(tr.modeStrictness || 6) > 3 && tr.pyramidTier && PYR_TIER_META[tr.pyramidTier] && state.pyramid && state.pyramid.blocks.length >= 1) ? `<span class="badge ${PYR_TIER_META[tr.pyramidTier].cls} mono" style="padding:2px 5px; font-size:9px;">${PYR_TIER_META[tr.pyramidTier].label}</span>` : ""}${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : (tr.entryType === "REVERSAL" ? `<span class="badge mono" style="padding:2px 5px; font-size:9px; background:rgba(192,132,252,0.22); color:#e9d5ff; border:1px solid rgba(192,132,252,0.5);">🔄 REV</span>` : "")}
+              <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                <span class="badge ${cmBadgeCls} mono" style="padding:2px 5px; font-size:9px;">${cmIcon}${cmShort}</span>${(cmNum > 3 && tr.pyramidTier && PYR_TIER_META[tr.pyramidTier] && state.pyramid && state.pyramid.blocks.length >= 1) ? `<span class="badge ${PYR_TIER_META[tr.pyramidTier].cls} mono" style="padding:2px 5px; font-size:9px;">${PYR_TIER_META[tr.pyramidTier].label}</span>` : ""}${tr.entryType === "RETEST_HOLD" ? `<span class="badge b-green mono" style="padding:2px 5px; font-size:9px;">🎯 RETEST</span>` : cScTag}
                 ${statusBadge}
                 <button class="btn" style="padding:2px 6px; font-size:10px; color:#fda4af;" onclick="deleteSingleTrade('${tr.id}')">×</button>
               </div>
@@ -6838,26 +7061,31 @@
           }
         }
 
+        const modalCard = document.querySelector("#signalModal .modal-card");
+        if (modalCard) {
+          modalCard.style.borderColor = mStrict >= 6 ? "#f59e0b" : (mStrict === 5 ? "#38bdf8" : "#c084fc");
+        }
+        const mClsSm = mStrict >= 6 ? "mode6" : (mStrict === 5 ? "mode5" : "mode3");
         const banner = document.getElementById("smBanner");
         const advice = document.getElementById("smAdvice");
         if (tr.direction === "LONG") {
-          banner.className = "verdict-box buy";
+          banner.className = `verdict-box ${mClsSm}-buy`;
           banner.innerHTML = `
             <div>
-              <div class="v-title">▲ CONFIRMED BUY / LONG</div>
-              <div class="v-sub">Green (Buy / Long) order lagayein aur SL/TP set karein</div>
+              <div class="v-title">▲ CONFIRMED BUY / LONG ${tr.specialCandleTag ? `(${tr.specialCandleTag})` : ""}</div>
+              <div class="v-sub">BUY / LONG order lagayein aur ATR SL/TP set karein</div>
             </div>
-            <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">LONG</span>
+            <span class="badge mono" style="background:rgba(0,0,0,0.34); color:#fff;">LONG</span>
           `;
           advice.textContent = "Entry Zone mein BUY / LONG lagayein. TP1 hit hone par 50% book karke SL ko Entry par shift karein aur TP2 tak hold karein.";
         } else {
-          banner.className = "verdict-box sell";
+          banner.className = `verdict-box ${mClsSm}-sell`;
           banner.innerHTML = `
             <div>
-              <div class="v-title">▼ CONFIRMED SELL / SHORT</div>
-              <div class="v-sub">Red (Sell / Short) order lagayein aur SL/TP set karein</div>
+              <div class="v-title">▼ CONFIRMED SELL / SHORT ${tr.specialCandleTag ? `(${tr.specialCandleTag})` : ""}</div>
+              <div class="v-sub">SELL / SHORT order lagayein aur ATR SL/TP set karein</div>
             </div>
-            <span class="badge mono" style="background:rgba(0,0,0,0.28); color:#fff;">SHORT</span>
+            <span class="badge mono" style="background:rgba(0,0,0,0.34); color:#fff;">SHORT</span>
           `;
           advice.textContent = "Entry Zone mein SELL / SHORT lagayein. TP1 hit hone par 50% book karke SL ko Entry par shift karein aur TP2 tak hold karein.";
         }
@@ -7031,9 +7259,26 @@
             return;
           }
 
-          const count = Math.min(44, md.candles.length);
-          const startIdx = md.candles.length - count;
-          const candles = md.candles.slice(startIdx);
+          const totalCandles = md.candles.length;
+          const reqCount = Math.max(20, Math.min(120, Number(state.chartVisibleCount || 44)));
+          const count = Math.min(reqCount, totalCandles);
+          const maxOffset = Math.max(0, totalCandles - count);
+          state.chartOffset = Math.max(0, Math.min(maxOffset, Math.round(Number(state.chartOffset || 0))));
+          const endIdx = totalCandles - state.chartOffset;
+          const startIdx = Math.max(0, endIdx - count);
+          const candles = md.candles.slice(startIdx, endIdx);
+          const isHistoryView = state.chartOffset > 0;
+
+          const snapBtn = document.getElementById("chartLiveSnapBtn");
+          const hintEl = document.getElementById("chartViewHint");
+          if (snapBtn) {
+            snapBtn.classList.toggle("live-warn", isHistoryView);
+            snapBtn.textContent = isHistoryView ? `⏭ Live (-${state.chartOffset})` : "⏭ Live";
+          }
+          if (hintEl) {
+            hintEl.textContent = isHistoryView ? `History: -${state.chartOffset} bars` : `Swipe ◀▶ (${totalCandles}b)`;
+            hintEl.style.color = isHistoryView ? "#fdba74" : "#94a3b8";
+          }
 
           const activeTrade = state.history.find(t => t.pairId === pair.id && t.status === "ACTIVE");
           const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
@@ -7083,7 +7328,7 @@
 
           const axisW = 84;
           const plotW = Math.max(100, w - axisW);
-          const plotH = Math.max(100, h - 14);
+          const plotH = Math.max(100, h - 22);
           const toY = (p) => {
             const y = plotH - ((Number(p) - minP) / denomP) * plotH;
             return Math.max(3, Math.min(plotH - 3, y));
@@ -7158,12 +7403,12 @@
             ctx.fillRect(Math.round(xc - bodyW / 2), top, bodyW, bh);
           }
 
-          // 4. EMA 9, EMA 20 & VWAP Lines
-          const drawIndicatorLine = (arr, color) => {
+          // 4. EMA 9, EMA 20, EMA 50 & VWAP Lines (Synced to startIdx..endIdx when panned!)
+          const drawIndicatorLine = (arr, color, lw = 1.6) => {
             if (!Array.isArray(arr) || !arr.length) return;
-            const sl = arr.slice(-count);
+            const sl = arr.slice(startIdx, endIdx);
             ctx.strokeStyle = color;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = lw;
             ctx.beginPath();
             let started = false;
             for (let i = 0; i < sl.length; i++) {
@@ -7182,10 +7427,34 @@
           };
 
           if (an) {
-            if (state.overlays.ema9) drawIndicatorLine(an.ema9, "#38bdf8");
-            if (state.overlays.ema20) drawIndicatorLine(an.ema20, "#f59e0b");
-            if (state.overlays.vwap) drawIndicatorLine(an.vwapArr, "#c084fc");
+            if (state.overlays.ema9) drawIndicatorLine(an.ema9, "#38bdf8", 1.5);
+            if (state.overlays.ema20) drawIndicatorLine(an.ema20, "#f59e0b", 1.5);
+            if (state.overlays.ema50 !== false) drawIndicatorLine(an.ema50, "#f472b6", 1.8);
+            if (state.overlays.vwap) drawIndicatorLine(an.vwapArr, "#c084fc", 1.6);
           }
+
+          // 4b. Bottom IST Time Axis Labels (Updates live while dragging/scrolling back)
+          ctx.save();
+          ctx.fillStyle = "#64748b";
+          ctx.font = "9px monospace";
+          const tickSlots = Math.min(4, candles.length);
+          for (let ti = 0; ti < tickSlots; ti++) {
+            const idx = Math.min(candles.length - 1, Math.round((ti / Math.max(1, tickSlots - 1)) * (candles.length - 1)));
+            const ts = Number(candles[idx].time || 0);
+            if (!ts) continue;
+            const tStr = new Date(ts).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true }).replace(" ", "");
+            const tx = Math.max(2, Math.min(plotW - 48, idx * stepX + stepX / 2 - 20));
+            ctx.fillText(tStr, tx, h - 5);
+          }
+          if (isHistoryView) {
+            const hPill = `◀ HISTORY (-${state.chartOffset} bars)`;
+            ctx.fillStyle = "rgba(249, 115, 22, 0.90)";
+            ctx.fillRect(plotW - 134, 6, 128, 17);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 9.5px monospace";
+            ctx.fillText(hPill, plotW - 129, 18);
+          }
+          ctx.restore();
 
           // Non-overlapping label trackers
           const usedLeftYs = (!activeTrade && recentClosedForPair) ? [20] : [];
@@ -7379,8 +7648,117 @@
       // HANDLERS
       // =========================================================================
 
+      window.panChart = function (deltaBars) {
+        const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+        const md = state.market[pair.id];
+        const total = (md && Array.isArray(md.candles)) ? md.candles.length : 44;
+        const maxOff = Math.max(0, total - Math.min(state.chartVisibleCount || 44, total));
+        state.chartOffset = Math.max(0, Math.min(maxOff, Math.round((state.chartOffset || 0) + Number(deltaBars || 0))));
+        scheduleChartDraw();
+      };
+
+      window.zoomChart = function (deltaCount) {
+        state.chartVisibleCount = Math.max(20, Math.min(120, Math.round((state.chartVisibleCount || 44) + Number(deltaCount || 0))));
+        scheduleChartDraw();
+      };
+
+      window.resetChartView = function () {
+        state.chartOffset = 0;
+        scheduleChartDraw();
+      };
+
+      function initChartInteractions() {
+        const canvas = document.getElementById("priceCanvas");
+        if (!canvas || canvas._panBound) return;
+        canvas._panBound = true;
+
+        let dragging = false;
+        let startX = 0;
+        let startOffset = 0;
+        let pinchDist = 0;
+        let pinchStartCount = 44;
+
+        const pxPerBar = () => {
+          const rect = canvas.getBoundingClientRect();
+          const plotW = Math.max(120, (rect.width || 320) - 84);
+          return plotW / Math.max(20, state.chartVisibleCount || 44);
+        };
+
+        canvas.addEventListener("mousedown", (e) => {
+          dragging = true;
+          startX = e.clientX;
+          startOffset = state.chartOffset || 0;
+        });
+        window.addEventListener("mousemove", (e) => {
+          if (!dragging) return;
+          const dx = e.clientX - startX;
+          const barsDelta = Math.round(dx / Math.max(3, pxPerBar()));
+          const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+          const md = state.market[pair.id];
+          const total = (md && Array.isArray(md.candles)) ? md.candles.length : 44;
+          const maxOff = Math.max(0, total - Math.min(state.chartVisibleCount || 44, total));
+          state.chartOffset = Math.max(0, Math.min(maxOff, startOffset + barsDelta));
+          scheduleChartDraw();
+        });
+        window.addEventListener("mouseup", () => { dragging = false; });
+
+        canvas.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          window.zoomChart(e.deltaY > 0 ? 6 : -6);
+        }, { passive: false });
+
+        canvas.addEventListener("dblclick", () => { window.resetChartView(); });
+
+        let lastTapTs = 0;
+        canvas.addEventListener("touchstart", (e) => {
+          if (e.touches.length === 1) {
+            const nowT = Date.now();
+            if (nowT - lastTapTs < 280) {
+              window.resetChartView();
+            }
+            lastTapTs = nowT;
+            dragging = true;
+            startX = e.touches[0].clientX;
+            startOffset = state.chartOffset || 0;
+          } else if (e.touches.length === 2) {
+            dragging = false;
+            pinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            pinchStartCount = state.chartVisibleCount || 44;
+          }
+        }, { passive: true });
+
+        canvas.addEventListener("touchmove", (e) => {
+          if (e.touches.length === 1 && dragging) {
+            const dx = e.touches[0].clientX - startX;
+            if (Math.abs(dx) > 4) {
+              const barsDelta = Math.round(dx / Math.max(3, pxPerBar()));
+              const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+              const md = state.market[pair.id];
+              const total = (md && Array.isArray(md.candles)) ? md.candles.length : 44;
+              const maxOff = Math.max(0, total - Math.min(state.chartVisibleCount || 44, total));
+              state.chartOffset = Math.max(0, Math.min(maxOff, startOffset + barsDelta));
+              scheduleChartDraw();
+            }
+          } else if (e.touches.length === 2 && pinchDist > 10) {
+            const curDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            const scale = pinchDist / Math.max(10, curDist);
+            state.chartVisibleCount = Math.max(20, Math.min(120, Math.round(pinchStartCount * scale)));
+            scheduleChartDraw();
+          }
+        }, { passive: true });
+
+        canvas.addEventListener("touchend", () => { dragging = false; pinchDist = 0; }, { passive: true });
+      }
+
       window.selectPair = function (pairId) {
         state.selectedPairId = pairId;
+        state.chartOffset = 0;
         saveUiPrefs();
         renderAll();
       };
@@ -7407,6 +7785,7 @@
 
       window.setTimeframe = function (tf) {
         state.timeframe = tf;
+        state.chartOffset = 0;
         document.querySelectorAll(".seg-btn[data-tf]").forEach(b => {
           b.classList.toggle("active", b.dataset.tf === tf);
         });
@@ -7436,11 +7815,11 @@
         p5.className = "mode-page-tab";
         p3.className = "mode-page-tab";
         b6.className = "badge b-gray mono";
-        b6.textContent = "P1";
+        b6.textContent = "GOLD";
         b5.className = "badge b-gray mono";
-        b5.textContent = "P2";
+        b5.textContent = "BLUE";
         b3.className = "badge b-gray mono";
-        b3.textContent = "P3";
+        b3.textContent = "PURPLE";
 
         b3.style.background = "";
         b3.style.color = "";
@@ -7449,26 +7828,22 @@
 
         if (val === 6) {
           p6.className = "mode-page-tab active-gold";
-          b6.className = "badge b-amber mono";
-          b6.textContent = "OPEN";
-          hdrBadge.className = "badge b-amber mono";
-          hdrBadge.textContent = "MODE 1: A+";
+          b6.className = "badge b-mode6-solid mono";
+          b6.textContent = "GOLD";
+          hdrBadge.className = "badge b-mode6-solid mono";
+          hdrBadge.textContent = "🏆 A+ • GOLD";
         } else if (val === 5) {
           p5.className = "mode-page-tab active-sky";
-          b5.className = "badge b-sky mono";
-          b5.textContent = "OPEN";
-          hdrBadge.className = "badge b-sky mono";
-          hdrBadge.textContent = "MODE 2: SMC";
+          b5.className = "badge b-mode5-solid mono";
+          b5.textContent = "BLUE";
+          hdrBadge.className = "badge b-mode5-solid mono";
+          hdrBadge.textContent = "⚡ SMC • BLUE";
         } else {
           p3.className = "mode-page-tab active-purple";
-          b3.className = "badge b-gray mono";
-          b3.style.background = "rgba(192,132,252,0.22)";
-          b3.style.color = "#e9d5ff";
-          b3.textContent = "OPEN";
-          hdrBadge.className = "badge b-gray mono";
-          hdrBadge.style.background = "rgba(192,132,252,0.22)";
-          hdrBadge.style.color = "#e9d5ff";
-          hdrBadge.textContent = "MODE 3: 24×7";
+          b3.className = "badge b-mode3-solid mono";
+          b3.textContent = "PURPLE";
+          hdrBadge.className = "badge b-mode3-solid mono";
+          hdrBadge.textContent = "📐 FIXED • PURPLE";
         }
         saveUiPrefs();
         onMarketTick(true);
@@ -7488,6 +7863,7 @@
         const cfg = {
           ema9: ["ovEma9", "on-sky"],
           ema20: ["ovEma20", "on-amber"],
+          ema50: ["ovEma50", "on-pink"],
           vwap: ["ovVwap", "on-purple"],
           volume: ["ovVol", "on-sky"],
           levels: ["ovLevels", "on-green"],
@@ -7596,40 +7972,46 @@
         };
       }
 
-      // Fee-Adjusted Historical Candle Backtest (Zero Lookahead Bias)
-      window.runQuickCandleBacktest = function () {
-        const box = document.getElementById("backtestResultBox");
-        if (!box) return;
-        const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+      // Time-Synced Historical Candle Backtest (Zero Lookahead, Zero MTF/BTC Time-Leak!)
+      function backtestSinglePair(pair, modeId) {
         const md = state.market[pair.id];
-        if (!md || !Array.isArray(md.candles) || md.candles.length < 45) {
-          box.innerHTML = `<span class="t-amber">Insufficient candles loaded — Sync live data first.</span>`;
-          return;
+        if (!md || !Array.isArray(md.candles) || md.candles.length < 55) {
+          return { pair, totalBars: 0, trades: [], wins: 0, wr: 0, net: 0, exp: 0, pf: 0, maxDd: 0 };
         }
         const allBars = md.candles;
         const totalBars = allBars.length;
-        const modeId = state.strictness;
+        const btcAll = (state.market["BTCUSD"] && Array.isArray(state.market["BTCUSD"].candles)) ? state.market["BTCUSD"].candles : [];
         const trades = [];
         let cooldownUntilIdx = -1;
 
-        for (let i = 36; i < totalBars - 2; i++) {
+        for (let i = 52; i < totalBars - 2; i++) {
           if (i < cooldownUntilIdx) continue;
-          // Strictly pass ONLY bars up to i+1 where bar[i+1] acts as liveBar at open (no future close leak)
           const openBar = allBars[i + 1];
+          const barTs = Number(openBar.time || 0);
           const synthLive = {
-            time: openBar.time,
+            time: barTs,
             open: openBar.open,
             high: openBar.open,
             low: openBar.open,
             close: openBar.open,
             volume: allBars[i].volume
           };
+          const sliceByTime = (arr) => Array.isArray(arr) ? arr.filter(c => Number(c.time || 0) <= barTs) : null;
+          const c15Slice = sliceByTime(md.candles15m);
+          const c1hSlice = sliceByTime(md.candles1h);
+          const c4hSlice = sliceByTime(md.candles4h);
+          const btcSlice = btcAll.length ? btcAll.filter(c => Number(c.time || 0) <= barTs).slice(-66) : null;
+
           const sliceMd = {
             ...md,
             price: openBar.open,
-            candles: [...allBars.slice(Math.max(0, i - 65), i + 1), synthLive]
+            candles: [...allBars.slice(Math.max(0, i - 65), i + 1), synthLive],
+            candles15m: (c15Slice && c15Slice.length >= 12) ? c15Slice : undefined,
+            candles1h: (c1hSlice && c1hSlice.length >= 12) ? c1hSlice : undefined,
+            candles4h: (c4hSlice && c4hSlice.length >= 6) ? c4hSlice : undefined
           };
-          const an = modeId === 3 ? evaluateStaticFixedMode(pair, sliceMd) : evaluatePair(pair, sliceMd, modeId);
+          const evalOpts = { nowMs: barTs, btcCandlesOverride: btcSlice };
+          const an = modeId === 3 ? evaluateStaticFixedMode(pair, sliceMd, evalOpts) : evaluatePair(pair, sliceMd, modeId, evalOpts);
           if (!an || !an.isConfirmed) continue;
 
           const entry = openBar.open;
@@ -7644,7 +8026,6 @@
             const b = allBars[j];
             const hitSl = isLong ? b.low <= sl : b.high >= sl;
             const hitTp1 = isLong ? b.high >= tp1 : b.low <= tp1;
-            // Conservative SL-first resolution
             if (hitSl) {
               outcome = "SL";
               pnlPct = -Math.abs(((entry - sl) / entry) * 100) - ROUND_TRIP_COST_PCT;
@@ -7659,15 +8040,12 @@
             }
           }
           if (outcome) {
-            trades.push({ outcome, pnlPct: Number(pnlPct.toFixed(2)), dir: an.direction });
+            const tag = (an.specialCandle && an.specialCandle.shortTag) ? an.specialCandle.shortTag : (an.entryType === "RETEST_HOLD" ? "RETEST" : "CORE");
+            trades.push({ outcome, pnlPct: Number(pnlPct.toFixed(2)), dir: an.direction, ts: barTs, tag });
             cooldownUntilIdx = exitIdx + (outcome === "SL" ? 4 : 1);
           }
         }
 
-        if (trades.length === 0) {
-          box.innerHTML = `<span class="t-amber">Tested ${totalBars} candles (${pair.label} ${state.timeframe} • Mode ${modeId === 6 ? "A+" : modeId === 5 ? "SMC" : "Fixed"}): <strong>0 trades</strong> matched strict confirmation rules (fakeouts filtered).</span>`;
-          return;
-        }
         let wins = 0, grossW = 0, grossL = 0, eq = 0, pk = 0, maxDd = 0;
         trades.forEach(t => {
           if (t.pnlPct > 0) { wins++; grossW += t.pnlPct; }
@@ -7676,14 +8054,61 @@
           if (eq > pk) pk = eq;
           if (pk - eq > maxDd) maxDd = pk - eq;
         });
-        const wr = Math.round((wins / trades.length) * 100);
-        const pf = grossL > 0 ? (grossW / grossL) : 9.9;
-        const exp = eq / trades.length;
-        const netCol = eq >= 0 ? "#34d399" : "#fb7185";
+        const wr = trades.length > 0 ? Math.round((wins / trades.length) * 100) : 0;
+        const pf = grossL > 0 ? (grossW / grossL) : (grossW > 0 ? 9.9 : 0);
+        const exp = trades.length > 0 ? (eq / trades.length) : 0;
+        return { pair, totalBars, trades, wins, wr, net: eq, exp, pf, maxDd };
+      }
+
+      window.runQuickCandleBacktest = function (runAll4 = false) {
+        const box = document.getElementById("backtestResultBox");
+        if (!box) return;
+        const modeId = state.strictness;
+        const mLabel = modeId === 6 ? "🏆 A+ (Prime)" : (modeId === 5 ? "⚡ SMC (24×7)" : "📐 Fixed (24×7)");
+
+        if (runAll4) {
+          const rows = PAIRS.map(p => backtestSinglePair(p, modeId));
+          let totT = 0, totW = 0, totNet = 0;
+          const htmlRows = rows.map(r => {
+            totT += r.trades.length;
+            totW += r.wins;
+            totNet += r.net;
+            const col = r.net > 0 ? "#34d399" : (r.net < 0 ? "#fb7185" : "#94a3b8");
+            return `<div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
+              <span><strong style="color:#fff;">${r.pair.label}</strong> (${r.trades.length}T: ${r.wins}W/${r.trades.length - r.wins}L)</span>
+              <span style="color:${col}; font-weight:800;">${r.wr}% • ${r.net >= 0 ? "+" : ""}${r.net.toFixed(2)}% • PF ${r.pf.toFixed(2)}</span>
+            </div>`;
+          }).join("");
+          const totWr = totT > 0 ? Math.round((totW / totT) * 100) : 0;
+          const totCol = totNet >= 0 ? "#34d399" : "#fb7185";
+          box.innerHTML = `
+            <div style="margin-bottom:4px; color:#d8b4fe; font-weight:800;">ALL 4 COINS (${state.timeframe}) • ${mLabel} • Time-Synced</div>
+            ${htmlRows}
+            <div style="margin-top:5px; font-weight:800;">TOTAL: ${totT}T (${totW}W/${totT - totW}L • ${totWr}% WR) • Net <span style="color:${totCol};">${totNet >= 0 ? "+" : ""}${totNet.toFixed(2)}%</span></div>
+          `;
+          return;
+        }
+
+        const pair = PAIRS.find(p => p.id === state.selectedPairId) || PAIRS[0];
+        const r = backtestSinglePair(pair, modeId);
+        if (r.totalBars < 55) {
+          box.innerHTML = `<span class="t-amber">Insufficient candles loaded — Sync live data first.</span>`;
+          return;
+        }
+        if (r.trades.length === 0) {
+          box.innerHTML = `<span class="t-amber">Tested ${r.totalBars} candles (${pair.label} ${state.timeframe} • ${mLabel}): <strong>0 trades</strong> matched strict Institutional Core rules (fakeouts filtered).</span>`;
+          return;
+        }
+        const netCol = r.net >= 0 ? "#34d399" : "#fb7185";
+        const tradeRows = r.trades.slice(-6).reverse().map(t => {
+          const c = t.pnlPct > 0 ? "#34d399" : "#fb7185";
+          return `<div style="font-size:9px; color:#cbd5e1; margin-top:2px;">• ${formatShortDateIST(t.ts)} • <strong>${t.dir}</strong> (${t.tag}) → <span style="color:${c}; font-weight:800;">${t.outcome} ${t.pnlPct >= 0 ? "+" : ""}${t.pnlPct.toFixed(2)}%</span></div>`;
+        }).join("");
         box.innerHTML = `
-          <div><strong style="color:#fff;">${pair.label} (${state.timeframe})</strong> • ${totalBars} Candles • <strong>${trades.length} Trades</strong> (${wins}W / ${trades.length - wins}L)</div>
-          <div style="margin-top:3px;">WR: <strong style="color:#fcd34d;">${wr}%</strong> • Net: <strong style="color:${netCol};">${eq >= 0 ? "+" : ""}${eq.toFixed(2)}%</strong> • Exp: <strong>${exp >= 0 ? "+" : ""}${exp.toFixed(2)}%</strong></div>
-          <div style="margin-top:2px; color:#94a3b8;">Profit Factor: <strong style="color:#7dd3fc;">${pf.toFixed(2)}</strong> • Max DD: <strong style="color:#fda4af;">-${maxDd.toFixed(2)}%</strong> • Incl. -${ROUND_TRIP_COST_PCT}% fee/trade</div>
+          <div><strong style="color:#fff;">${pair.label} (${state.timeframe})</strong> • ${mLabel} • ${r.totalBars} Bars • <strong>${r.trades.length}T</strong> (${r.wins}W/${r.trades.length - r.wins}L)</div>
+          <div style="margin-top:3px;">WR: <strong style="color:#fcd34d;">${r.wr}%</strong> • Net: <strong style="color:${netCol};">${r.net >= 0 ? "+" : ""}${r.net.toFixed(2)}%</strong> • Exp: <strong>${r.exp >= 0 ? "+" : ""}${r.exp.toFixed(2)}%</strong></div>
+          <div style="margin-top:2px; color:#94a3b8;">PF: <strong style="color:#7dd3fc;">${r.pf.toFixed(2)}</strong> • Max DD: <strong style="color:#fda4af;">-${r.maxDd.toFixed(2)}%</strong> • Time-Synced • -${ROUND_TRIP_COST_PCT}% fee</div>
+          <div style="margin-top:4px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.08);">${tradeRows}</div>
         `;
       };
 
@@ -7871,6 +8296,7 @@
         const ovCfg = {
           ema9: ["ovEma9", "on-sky"],
           ema20: ["ovEma20", "on-amber"],
+          ema50: ["ovEma50", "on-pink"],
           vwap: ["ovVwap", "on-purple"],
           volume: ["ovVol", "on-sky"],
           levels: ["ovLevels", "on-green"],
@@ -7899,6 +8325,7 @@
           initInstantSeed();
           applyRestoredUiControls();
           resizeChartCanvas();
+          initChartInteractions();
           updateClockAndCountdown();
           onMarketTick();
 
